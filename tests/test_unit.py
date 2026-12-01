@@ -1456,6 +1456,32 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
                 print()
         # fmt: on
 
+    def testQuotedStringOctalHexUnicodeEscapes(self):
+        # test for Issue #679: octal, \x and \u escape translation broken
+        # by f-string bug in unquote_scan_re construction
+        # fmt: off
+        backslash = chr(92)
+        test_cases = [
+            # (test_string, expected_result)
+            (f'"{backslash}101"', "A"),           # octal escape \101 = 'A'
+            (f'"{backslash}000"', "\x00"),        # null escape \000
+            (f'"{backslash}x41"', "A"),           # hex escape \x41 = 'A'
+            (f'"{backslash}u0041"', "A"),         # unicode escape \u0041 = 'A'
+            (f'"{backslash}101{backslash}x42{backslash}u0043"',
+             "ABC"),                              # combined escapes
+        ]
+        # fmt: on
+        for test_string, expected in test_cases:
+            with self.subTest(test_string=test_string, expected=expected):
+                qs_expr = pp.QuotedString(
+                    quote_char='"',
+                    esc_char='\\',
+                    unquote_results=True,
+                    convert_whitespace_escapes=True,
+                )
+                result = qs_expr.parse_string(test_string)
+                self.assertEqual(expected, result[0])
+
     def testPythonQuotedStrings(self):
         # fmt: off
         success1, _ = pp.python_quoted_string.run_tests([
@@ -1491,6 +1517,40 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
 
         self.assertTrue(success1 and success2, "Python quoted string matching failure")
         # fmt: on
+
+    def testQuotedStringUnterminatedBacktracking(self):
+        # overlapping alternatives in the quoted string regexes made an unterminated
+        # string backtrack exponentially; each of these took several seconds or more
+        from time import perf_counter
+
+        hex_escapes = "\\xaaaaaaaa" * 9
+        for expr, instring in (
+            (pp.dbl_quoted_string, '"' + hex_escapes),
+            (pp.sgl_quoted_string, "'" + hex_escapes),
+            (pp.quoted_string, '"' + hex_escapes),
+            (pp.python_quoted_string, '"' + hex_escapes),
+            (pp.python_quoted_string, '"' + '\\"' * 26),
+            (pp.python_quoted_string, '"""' + '""a' * 26),
+            (pp.python_quoted_string, "'''" + "''a" * 26),
+            (pp.QuotedString('"""', multiline=True), '"""' + '""a' * 25),
+            (pp.QuotedString("<!--", end_quote_char="-->"), "<!--" + "--a" * 25),
+        ):
+            with self.subTest(expr=expr, instring=instring):
+                start = perf_counter()
+                with self.assertRaises(pp.ParseException):
+                    expr.parse_string(instring, parse_all=True)
+                self.assertLess(perf_counter() - start, 1.0)
+
+        self.assertParseAndCheckList(
+            pp.quoted_string, '"\\xaaaaaaaa\\x41"', ['"\\xaaaaaaaa\\x41"']
+        )
+        # a multi-character end quote also ends the string at its first occurrence
+        self.assertEqual(
+            [[" a -"]],
+            pp.QuotedString("<!--", end_quote_char="-->")
+            .search_string("<!-- a ---> b -->")
+            .as_list(),
+        )
 
     def testCaselessOneOf(self):
         caseless1 = pp.one_of("d a b c aA B A C", caseless=True)
@@ -3422,6 +3482,46 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             msg=f"Failed accessing named results containing a tuple, got {res.Achar!r}",
         )
 
+    def testParseActionReturningNonListType(self):
+        import copy
+
+        # from Issue #401
+        for test_value in [
+            (1, 2, 3),
+            {1, 2, 3},
+            {"a": 1},
+            collections.defaultdict(str),
+            "123",
+            0,
+        ]:
+            with self.subTest(f"value = {test_value!r}"):
+                expected = copy.copy(test_value)
+                expr = pp.Empty()("name").add_parse_action(lambda: test_value)
+                result = expr.parse_string("")
+                print(result.dump())
+                self.assertParseResultsEquals(
+                    result,
+                    expected_list=[expected],
+                    expected_dict={"name": expected},
+                )
+
+    def testParseActionReturningEmptySequence(self):
+        # () and [] are null values, and clear the results name (Issue #401)
+        for test_value in ((), []):
+            with self.subTest(f"value = {test_value!r}"):
+                expr = pp.Empty()("name").add_parse_action(lambda: test_value)
+                result = expr.parse_string("")
+                self.assertNotIn("name", result)
+
+    def testParseActionReturningList(self):
+        # a returned list still spreads into the token list, so the results name
+        # gets its first element - unchanged by #640, see Issue #401
+        expr = pp.Empty()("name").add_parse_action(lambda: [1, 2, 3])
+        result = expr.parse_string("")
+        self.assertParseResultsEquals(
+            result, expected_list=[1, 2, 3], expected_dict={"name": 1}
+        )
+
     def testParserElementAddOperatorWithOtherTypes(self):
         """test the overridden "+" operator with other data types"""
 
@@ -3585,6 +3685,17 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
                     "2",
                     "3",
                 )
+
+    def testSingleOptionalRepetitionKeepsScalarResultsName(self):
+        """issue #674 - one optional repetition is Opt, not a one-item list."""
+        word = pp.Word(pp.nums)
+        self.assertEqual(word[0, 1]("a").parse_string("5").as_dict(), {"a": "5"})
+        self.assertEqual(word[0, 1]("a").parse_string("").as_dict(), {})
+        self.assertEqual((word * (0, 1))("a").parse_string("5").as_dict(), {"a": "5"})
+        self.assertEqual(word[..., 1]("a").parse_string("5").as_dict(), {"a": "5"})
+        # More than one optional element stays a list (issue #332).
+        self.assertEqual(word[0, 2]("a").parse_string("5").as_dict(), {"a": ["5"]})
+        self.assertEqual(word[0, 2]("a").parse_string("").as_dict(), {"a": []})
 
     def testBoundedRepetitionLargeUpperBound(self):
         """issue #332 - expr[..., upper_bound] (and expr * (0, upper_bound))
@@ -6554,6 +6665,28 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             "failed to parse embedded numeric escapes",
         )
 
+    def testQuotedStringRawNumericEscapes(self):
+        # Issue #679 - escape-sequence translation must see the raw
+        # source text (the previous test expands the escapes in Python
+        # before pyparsing does). The unquote regex is built from an
+        # rf-string, so quantifiers must be written as {{n}}.
+        quoted = pp.QuotedString('"', esc_char="\\")
+        cases = [
+            (r'"\101"', "A"),
+            (r'"\x41"', "A"),
+            (r'"\u0041"', "A"),
+            (r'"\043"', "#"),
+            (r'"\0"', "\0"),
+        ]
+        for src, expected in cases:
+            with self.subTest(src=src):
+                self.assertParseAndCheckList(
+                    quoted,
+                    src,
+                    [expected],
+                    f"failed to translate raw numeric escape {src!r}",
+                )
+
     def testWordBoundaryExpressions(self):
         ws = pp.WordStart()
         we = pp.WordEnd()
@@ -6808,6 +6941,110 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             ]:
                 result = spec.parse_string(test, parse_all=True)
                 self.assertParseResultsEquals(result, expected_dict=expected_dict)
+
+    def testEachWithBoundedMultipleMatch(self):
+        for repeat, minimum in ((pp.ZeroOrMore, 0), (pp.OneOrMore, 1)):
+            for maximum in (1, 2, 3):
+                expr = repeat("a", max=maximum)("items") & pp.Literal("b")
+                for count in range(maximum + 2):
+                    for marker_index in range(count + 1):
+                        text = "a" * marker_index + "b" + "a" * (count - marker_index)
+                        with self.subTest(repeat=repeat, maximum=maximum, text=text):
+                            if minimum <= count <= maximum:
+                                result = expr.parse_string(text, parse_all=True)
+                                self.assertEqual(list(text), result.as_list())
+                                self.assertEqual(
+                                    ["a"] * count, list(result.get("items", []))
+                                )
+                            else:
+                                with self.assertRaises(pp.ParseException):
+                                    expr.parse_string(text, parse_all=True)
+
+    def testEachWithMultipleBoundedMatches(self):
+        expr = (
+            pp.ZeroOrMore("a", max=2)("a_items")
+            & pp.OneOrMore("b", max=1)("b_items")
+            & "c"
+        )
+        for text, succeeds in (
+            ("aabc", True),
+            ("abca", True),
+            ("cba", True),
+            ("aaabc", False),
+            ("abbc", False),
+            ("aac", False),
+            ("bc", True),
+            ("abca", True),
+        ):
+            with self.subTest(text=text):
+                if succeeds:
+                    result = expr.parse_string(text, parse_all=True)
+                    self.assertEqual(list(text), result.as_list())
+                    self.assertEqual(
+                        ["a"] * text.count("a"), list(result.get("a_items", []))
+                    )
+                    self.assertEqual(["b"], result["b_items"].as_list())
+                else:
+                    with self.assertRaises(pp.ParseException):
+                        expr.parse_string(text, parse_all=True)
+
+    def testEachWithSharedBoundedMultipleMatch(self):
+        for first_repeat in (pp.ZeroOrMore, pp.OneOrMore):
+            for second_repeat in (pp.ZeroOrMore, pp.OneOrMore):
+                shared = pp.Literal("a")
+                expr = first_repeat(shared, max=2) & second_repeat(shared, max=1) & "b"
+                independent = (
+                    first_repeat(pp.Literal("a"), max=2)
+                    & second_repeat(pp.Literal("a"), max=1)
+                    & "b"
+                )
+                for text in ("aab", "aaab", "aba", "abaa"):
+                    with self.subTest(
+                        first=first_repeat, second=second_repeat, text=text
+                    ):
+                        self.assertEqual(
+                            independent.parse_string(text, parse_all=True).as_list(),
+                            expr.parse_string(text, parse_all=True).as_list(),
+                        )
+                with self.assertRaises(pp.ParseException):
+                    expr.parse_string("aaaab", parse_all=True)
+
+    def testEachWithNullableBoundedMultipleMatch(self):
+        for repeat in (pp.ZeroOrMore, pp.OneOrMore):
+            for maximum in (1, 2):
+                for child in (pp.Opt("a"), pp.Regex("a?")):
+                    expr = repeat(child, max=maximum) & "b"
+                    for count in range(maximum + 2):
+                        text = "a" * count + "b"
+                        with self.subTest(
+                            repeat=repeat, maximum=maximum, child=child, text=text
+                        ):
+                            if count <= maximum:
+                                result = expr.parse_string(text, parse_all=True)
+                                self.assertEqual(count, result.as_list().count("a"))
+                                self.assertEqual(1, result.as_list().count("b"))
+                            else:
+                                with self.assertRaises(pp.ParseException):
+                                    expr.parse_string(text, parse_all=True)
+                    if maximum == 2:
+                        with self.subTest(repeat=repeat, child=child, text="aba"):
+                            result = expr.parse_string("aba", parse_all=True)
+                            self.assertEqual(2, result.as_list().count("a"))
+                            self.assertEqual(1, result.as_list().count("b"))
+                empty = pp.Empty().set_parse_action(lambda: "empty")
+                expr = repeat(empty, max=maximum) & "b"
+                with self.subTest(repeat=repeat, maximum=maximum, child=empty):
+                    result = expr.parse_string("b", parse_all=True)
+                    self.assertEqual(maximum, result.as_list().count("empty"))
+                    self.assertEqual(1, result.as_list().count("b"))
+
+    def testEachWithBoundedSlice(self):
+        expr = pp.Literal("a")[..., 2] & "b"
+        self.assertParseResultsEquals(
+            expr.parse_string("aba", parse_all=True), ["a", "b", "a"]
+        )
+        with self.assertRaises(pp.ParseException):
+            expr.parse_string("aaba", parse_all=True)
 
     def testSumParseResults(self):
         samplestr1 = "garbage;DOB 10-10-2010;more garbage\nID PARI12345678;more garbage"
