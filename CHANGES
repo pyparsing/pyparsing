@@ -64,6 +64,10 @@ Version 3.3.4rc1 - In development
 - Performance and memory optimization when exceptions are raised with packrat
   parsing enabled. PR #701 submitted by Afonso Ribiero.
 
+- Fixed HTML escaping of parser element names in railroad diagrams generated
+  by `create_diagram`; names were previously written into the page headings as
+  raw markup. PR #730 submitted by Karan Kumar et AI.
+
 
 Version 3.3.3 - September, 2026
 -------------------------------
