@@ -19,10 +19,11 @@ ParseAction = Union[
 class OnlyOnce:
     """
     Wrapper for parse actions, to ensure they are only called once.
-    Note: parse action signature must include all 3 arguments.
+    The wrapped action accepts the same argument signatures as other parse
+    actions, from no arguments to the full input string, location, and tokens.
     """
 
-    def __init__(self, method_call: Callable[[str, int, ParseResults], Any]) -> None:
+    def __init__(self, method_call: ParseAction) -> None:
         from .core import _trim_arity
 
         self.callable = _trim_arity(method_call)
