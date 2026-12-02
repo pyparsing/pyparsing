@@ -21,10 +21,9 @@ Using the pyparsing module
 
 .. contents::   :depth: 4
 
-Note: While this content is still valid, there are more detailed
-descriptions and extensive examples at the `online doc server
-<https://pyparsing-docs.readthedocs.io/en/latest/pyparsing.html>`_, and
-in the online help for the various pyparsing classes and methods (viewable
+There are more detailed descriptions and extensive examples in the
+:doc:`API reference <pyparsing>` and in the online help for the various
+pyparsing classes and methods (viewable
 using the Python interpreter's built-in ``help()`` function). You will also
 find many example scripts in the `examples <https://github.com/pyparsing/pyparsing/tree/master/examples>`_
 directory of the pyparsing GitHub repo.
@@ -1372,7 +1371,7 @@ Common string and token constants
 - ``html_comment`` - a comment block delimited by ``'<!--'`` and ``'-->'`` sequences; can span
   multiple lines, but does not support nesting of comments
 
-- ``comma_separated_list`` - similar to DelimitedList_, except that the
+- ``common.comma_separated_list`` - similar to DelimitedList_, except that the
   list expressions can be any text value, or a quoted string; quoted strings can
   safely include commas without incorrectly breaking the string into two tokens
 
