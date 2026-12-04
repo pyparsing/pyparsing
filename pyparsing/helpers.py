@@ -85,6 +85,11 @@ def counted_array(
     def count_field_parse_action(s, l, t):
         nonlocal array_expr
         n = t[0]
+        # the count comes from the input being parsed, and expr * n costs time and
+        # memory proportional to n, so a count that the rest of the input cannot
+        # supply has to fail here instead of after building n copies of expr
+        if n > len(s) - l and not expr.mayReturnEmpty:
+            raise ParseException(s, l, f"array of {n} elements exceeds input length")
         array_expr <<= (expr * n) if n else Empty()
         # clear list contents, but keep any named results
         del t[:]

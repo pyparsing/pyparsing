@@ -5166,6 +5166,23 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             expected_dict={"type": "bool", "items": ["True", "True", "False"]},
         )
 
+    def testCountedArrayOversizeCount(self):
+        # a count larger than the remaining input used to build that many copies
+        # of the array element before failing; 11 characters of input took 28 s
+        # and 329 MB, and each added digit multiplied both by 10
+        from time import perf_counter
+
+        counted_word = pp.counted_array(pp.Word(pp.alphas))
+        for instring in ("10000000 ab", "1000000000000 ab"):
+            with self.subTest(instring=instring):
+                start = perf_counter()
+                with self.assertRaises(pp.ParseException):
+                    counted_word.parse_string(instring, parse_all=True)
+                self.assertLess(perf_counter() - start, 1.0)
+
+        # a count the input can supply is still parsed
+        self.assertParseAndCheckList(counted_word, "3 ab cd ef", ["ab", "cd", "ef"])
+
     def testLineStart(self):
         pass_tests = [
             """\
