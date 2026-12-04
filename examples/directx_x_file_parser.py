@@ -81,12 +81,12 @@ def make_template_parser(template_defn: pp.ParseResults) -> pp.ParserElement:
     }
     member_parsers = []
     for member in template_defn.members:
-        if member.type in type_map:
-            expr = pp.ungroup(type_map[member.type] + SEMI)
-        elif member.dims:
+        if member.dims:
             expr = type_map[member.type.element_type]
             for dim in member.dims:
                 expr = pp.Group(pp.DelimitedList(expr, max=dim) + SEMI)
+        elif member.type in type_map:
+            expr = pp.ungroup(type_map[member.type] + SEMI)
         member_parsers.append(expr(member.name))
 
     pp.autoname_elements()
