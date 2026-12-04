@@ -70,5 +70,19 @@ class TestExamples(unittest.TestCase):
     def test_lox_parser(self):
         self._run("lox_parser")
 
+    def test_directx_scalar_and_array_members(self):
+        mod = import_module("examples.directx_x_file_parser")
+        with ppt.reset_pyparsing_context():
+            template = mod.directx_template_defn.parse_string(
+                "template Vector { STRING label; array FLOAT coords[3]; }",
+                parse_all=True,
+            )
+            parser = mod.make_template_parser(template)
+            result = parser.parse_string(
+                'Vector p1 {"datum_A"; 1.0, 3.0, 5.0;}', parse_all=True
+            )
+            self.assertEqual(result.fields.label, "datum_A")
+            self.assertEqual(result.fields.coords.as_list(), [1.0, 3.0, 5.0])
+
     def test_inv_regex(self):
         self._run("inv_regex")
