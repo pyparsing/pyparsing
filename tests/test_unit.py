@@ -8226,12 +8226,35 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             "2023-01-01T24:00:00",  # Invalid hour
             "2023-01-01T12:60:00",  # Invalid minute
             "2023-01-01T12:00:60",  # Invalid second
-            # "2023-01-01T12:00:00+24:00", # Invalid timezone (Regex might catch it or not, valid_date_time doesn't check it)
+            "2023-01-01T12:00:00+24:00",  # Invalid timezone offset hour
+            "2023-01-01T12:00:00+05:60",  # Invalid timezone offset minute
         ]
         for dt in invalid_datetimes:
             with self.subTest(datetime=dt):
                 with self.assertRaises(pp.ParseException):
                     datetime_expr.parse_string(dt, parse_all=True)
+
+        # a UTC offset in the input must be kept in the returned datetime
+        tz_datetimes = [
+            ("2023-01-01T12:00:00", None),
+            ("2023-01-01T12:00:00Z", datetime.timezone.utc),
+            (
+                "2023-01-01T12:00:00+05:30",
+                datetime.timezone(datetime.timedelta(hours=5, minutes=30)),
+            ),
+            (
+                "2023-01-01T12:00:00-0500",
+                datetime.timezone(datetime.timedelta(hours=-5)),
+            ),
+            (
+                "2023-01-01T12:00:00.5-00:30",
+                datetime.timezone(datetime.timedelta(minutes=-30)),
+            ),
+        ]
+        for dt, expected_tz in tz_datetimes:
+            with self.subTest(datetime=dt):
+                result = datetime_expr.parse_string(dt, parse_all=True)[0]
+                self.assertEqual(expected_tz, result.tzinfo)
 
     def testCommonUrl(self):
         url_good_tests = """\
