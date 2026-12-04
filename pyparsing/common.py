@@ -1,7 +1,7 @@
 # common.py
 from .core import *
 from .helpers import DelimitedList, any_open_tag, any_close_tag
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import sys
 
 PY_310_OR_LATER = sys.version_info >= (3, 10)
@@ -387,6 +387,9 @@ class pyparsing_common:
 
         Omitted fields will default to fields from Jan 1, 00:00:00.
 
+        If a ``tz`` field is present (``Z`` or a ``+hh:mm``/``-hh:mm`` UTC
+        offset), the returned datetime is timezone-aware; otherwise it is naive.
+
         Invalid dates will raise a :class:`ParseException` with the
         error message indicating the invalid date fields.
         """
@@ -397,12 +400,22 @@ class pyparsing_common:
         minute = int(t.minute or 0)
         second = float(t.second or 0)
         try:
+            tzinfo = None
+            if t.tz == "Z":
+                tzinfo = timezone.utc
+            elif t.tz:
+                tz_minute = int(t.tz[-2:])
+                if tz_minute > 59:
+                    raise ValueError("UTC offset minute must be in 0..59")
+                offset = timedelta(hours=int(t.tz[1:3]), minutes=tz_minute)
+                tzinfo = timezone(-offset if t.tz[0] == "-" else offset)
+
             # Add the fractional seconds via timedelta so a value that rounds up
             # to a full second (e.g. "...59.9999995") carries into the next second
             # instead of overflowing datetime's 0..999999 microsecond argument.
-            return datetime(year, month, day, hour, minute, int(second)) + timedelta(
-                microseconds=round((second % 1) * 1_000_000)
-            )
+            return datetime(
+                year, month, day, hour, minute, int(second), tzinfo=tzinfo
+            ) + timedelta(microseconds=round((second % 1) * 1_000_000))
         except ValueError as ve:
             raise ParseException(s, l, f"Invalid date/time: {ve}").with_traceback(
                 ve.__traceback__
