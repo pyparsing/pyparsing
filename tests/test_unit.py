@@ -4583,6 +4583,39 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             ],
         )
 
+    def testParseResultsDeepcopyMappingState(self):
+        class TaggedDict(dict):
+            def __init__(self, tag, **values):
+                super().__init__(**values)
+                self.tag = tag
+
+        mappings = [
+            collections.defaultdict(list, child=pp.ParseResults(["original"])),
+            TaggedDict("source", child=pp.ParseResults(["original"])),
+            dict(child=pp.ParseResults(["original"])),
+            collections.OrderedDict(child=pp.ParseResults(["original"])),
+        ]
+        for mapping in mappings:
+            with self.subTest(mapping_type=type(mapping).__name__):
+                result = pp.Empty().set_parse_action(lambda: [mapping]).parse_string("")
+                result["payload"] = mapping
+                cloned = result.deepcopy()
+                copied_mapping = cloned[0]
+
+                self.assertIs(type(copied_mapping), type(mapping))
+                self.assertIsNot(copied_mapping, mapping)
+                self.assertIs(cloned["payload"], copied_mapping)
+                self.assertIsNot(copied_mapping["child"], mapping["child"])
+                self.assertEqual(copied_mapping["child"].as_list(), ["original"])
+                copied_mapping["child"][0] = "changed"
+                self.assertEqual(mapping["child"].as_list(), ["original"])
+                if isinstance(mapping, collections.defaultdict):
+                    self.assertIs(copied_mapping.default_factory, list)
+                    copied_mapping["new"].append("item")
+                    self.assertNotIn("new", mapping)
+                elif isinstance(mapping, TaggedDict):
+                    self.assertEqual(copied_mapping.tag, "source")
+
     def testParseResultsDeepcopy4(self):
         # a top-level results name pointing at a mutable sub-ParseResults
         # (the named token is also the list item) must be deep-copied, so the
