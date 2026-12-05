@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import collections
+from copy import copy as _copy
 from collections.abc import (
     MutableMapping,
     Mapping,
@@ -714,6 +715,20 @@ class ParseResults:
         """
         Returns a new deep copy of a :class:`ParseResults` object.
 
+        Mapping tokens retain their type and state, such as a
+        :class:`collections.defaultdict` default factory.
+
+        .. doctest::
+
+           >>> from collections import defaultdict
+           >>> original = pp.ParseResults([defaultdict(list)])
+           >>> cloned = original.deepcopy()
+           >>> cloned[0]["new"].append(1)
+           >>> list(original[0])
+           []
+           >>> cloned[0]["new"]
+           [1]
+
         .. versionadded:: 3.1.0
         """
         ret = self.copy()
@@ -728,7 +743,7 @@ class ParseResults:
             elif isinstance(obj, (str, bytes)):
                 continue
             elif isinstance(obj, MutableMapping):
-                ret._toklist[i] = dest = type(obj)()
+                ret._toklist[i] = dest = _copy(obj)
                 for k, v in obj.items():
                     dest[k] = v.deepcopy() if isinstance(v, ParseResults) else v
             elif isinstance(obj, Iterable):
