@@ -7854,6 +7854,19 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
         with self.assertRaisesParseException():
             expr.parse_string("1997-07-error", parse_all=True)
 
+    def testCommonFloatingPointLeadingDecimal(self):
+        for parser in (ppc.fnumber, ppc.ieee_float):
+            for text in (".5", "+.5", "-.5", ".5e2", "-.5E-2", ".0"):
+                with self.subTest(parser=parser.name, text=text):
+                    result = parser.parse_string(text, parse_all=True)
+                    self.assertEqual(result.as_list(), [float(text)])
+                    self.assertIsInstance(result[0], float)
+
+            for text in (".", "+.", "-.", ".e2", ".5e", ".5e+"):
+                with self.subTest(parser=parser.name, invalid=text):
+                    with self.assertRaisesParseException():
+                        parser.parse_string(text, parse_all=True)
+
     def testCommonExpressions(self):
         import ast
 

@@ -258,14 +258,14 @@ class pyparsing_common:
     """any numeric expression, converts to the corresponding Python type"""
 
     fnumber = (
-        Regex(r"[+-]?\d+\.?\d*(?:[eE][+-]?\d+)?")
+        Regex(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
         .set_name("fnumber")
         .set_parse_action(convert_to_float if PY_310_OR_LATER else token_map(float))
     )
     """any int or real number, always converts to a float"""
 
     ieee_float = (
-        Regex(r"(?i:[+-]?(?:(?:\d+\.?\d*(?:e[+-]?\d+)?)|nan|inf(?:inity)?))")
+        Regex(r"(?i:[+-]?(?:(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|nan|inf(?:inity)?))")
         .set_name("ieee_float")
         .set_parse_action(convert_to_float if PY_310_OR_LATER else token_map(float))
     )
