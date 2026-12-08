@@ -8039,6 +8039,16 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             )
             self.assertTrue(success, "error in parsing valid iso8601_datetime")
 
+        for dt in (
+            "1997-07-16T19:20:",
+            "1997-07-16T19:20:Z",
+            "1997-07-16T19:20:30.",
+            "1997-07-16T19:20:30.+01:00",
+        ):
+            with self.subTest(datetime=dt):
+                with self.assertRaises(pp.ParseException):
+                    ppc.iso8601_datetime.parse_string(dt, parse_all=True)
+
         with self.subTest("ppc.iso8601_datetime conversion success run_tests"):
             success, results = (
                 ppc.iso8601_datetime()
