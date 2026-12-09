@@ -215,6 +215,24 @@ class TestRailroadDiagrams(unittest.TestCase):
             railroad_diag[1].diagram.items[1].item.items[1], railroad.NonTerminal
         )
 
+    def test_element_names_escaped_in_diagram_html(self):
+        # element names are HTML-escaped so a name containing markup cannot
+        # break out of the heading it is rendered in
+        payload = "</h1><script>alert(1)</script><h1>"
+        grammar = pp.Word(pp.alphas).set_name(payload)
+
+        diag_strio = StringIO()
+        grammar.create_diagram(output_html=diag_strio)
+        diag_str = diag_strio.getvalue()
+
+        self.assertNotIn(payload, diag_str)
+        self.assertNotIn("<script>", diag_str)
+        self.assertIn(
+            "&lt;/h1&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;h1&gt;", diag_str
+        )
+        # the generated svg is still emitted as markup
+        self.assertIn("<svg", diag_str)
+
     def test_kwargs_pass_thru_create_diagram(self):
         from io import StringIO
 
