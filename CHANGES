@@ -34,9 +34,10 @@ Version 3.3.4rc1 - In development
 
 - Fixed `nested_expr` so `ParserElement.ignore()` skips matches inside
   the list. In 3.3.3 the stack-based parser kept those matches as tokens, and
-  a match placed immediately before the closer failed the parse. Fixes #693,
-  submitted by WU Leizhi et AI. (issues #693 and #695; see PR #694 and regression
-  test added in PR #697 submitted by ekanshul)
+  a match placed immediately before the closer failed the parse. Also fixes
+  regression where parse actions were not applied to nested occurrences of the
+  expression. Fixes #693 and #695, submitted by WU Leizhi et AI. (see PR #694
+  and regression test added in PR #697 submitted by ekanshul)
 
 - Restored scalar result-name behavior for a single optional repetition (issue
   #674, PR #682), while retaining iterative handling for larger bounds. PR
