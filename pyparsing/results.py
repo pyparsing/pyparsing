@@ -295,9 +295,14 @@ class ParseResults:
             if i < 0:
                 i += mylen
             i = slice(i, i + 1)
-        # get removed indices
-        removed = list(range(*i.indices(mylen)))
-        removed.reverse()
+        # get removed indices, ordered from highest to lowest so that
+        # renumbering never moves a result onto an index that is itself
+        # being deleted; a negative-step slice already comes out of
+        # range() in descending order, so only reverse a positive step
+        start, stop, step = i.indices(mylen)
+        removed = list(range(start, stop, step))
+        if step > 0:
+            removed.reverse()
         # fixup indices in token dictionary; copy() shares these lists, so
         # renumber a private copy rather than the list itself
         for name, occurrences in self._tokdict.items():
