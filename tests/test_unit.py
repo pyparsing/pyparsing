@@ -5790,6 +5790,60 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
         self.assertEqual(res2.as_list(), chars_list)
         self.assertEqual(results.char.as_list(), chars_list)
 
+    def test_delitem_negative_step_slice(self):
+        # deleting a slice with a negative step must keep surviving
+        # results names at the correct offsets
+        grammar = pp.Word(pp.nums) * 3 + pp.Word(pp.nums)("last")
+        result = grammar.parse_string("1 2 3 4")
+        del result[2::-1]
+        self.assertEqual(["4"], result.as_list())
+        self.assertEqual({"last": "4"}, result.as_dict())
+        self.assertEqual("last", result.get_name())
+
+    def test_delitem_negative_step_slice_with_negative_start(self):
+        grammar = pp.Word(pp.nums) * 3 + pp.Word(pp.nums)("last")
+        result = grammar.parse_string("1 2 3 4")
+        del result[-2::-1]
+        self.assertEqual(["4"], result.as_list())
+        self.assertEqual({"last": "4"}, result.as_dict())
+        self.assertEqual("last", result.get_name())
+
+    def test_delitem_step_two_slices(self):
+        # steps of magnitude two, in both directions
+        grammar = pp.Word(pp.nums) + pp.Word(pp.nums)("mid") + pp.Word(pp.nums)
+        result = grammar.parse_string("1 2 3")
+        del result[::2]
+        self.assertEqual(["2"], result.as_list())
+        self.assertEqual({"mid": "2"}, result.as_dict())
+        self.assertEqual("mid", result.get_name())
+
+        result = grammar.parse_string("1 2 3")
+        del result[::-2]
+        self.assertEqual(["2"], result.as_list())
+        self.assertEqual({"mid": "2"}, result.as_dict())
+        self.assertEqual("mid", result.get_name())
+
+    def test_delitem_negative_index(self):
+        grammar = pp.Word(pp.nums) + pp.Word(pp.nums)("last")
+        result = grammar.parse_string("1 2")
+        del result[-2]
+        self.assertEqual(["2"], result.as_list())
+        self.assertEqual({"last": "2"}, result.as_dict())
+        self.assertEqual("last", result.get_name())
+
+    def test_delitem_negative_step_slice_after_copy(self):
+        # renumbering after a deletion must not leak into a copy made
+        # before it, and the copy must not affect the original
+        grammar = pp.Word(pp.nums) * 3 + pp.Word(pp.nums)("last")
+        result = grammar.parse_string("1 2 3 4")
+        result_copy = result.copy()
+        del result[2::-1]
+        self.assertEqual(["4"], result.as_list())
+        self.assertEqual({"last": "4"}, result.as_dict())
+        self.assertEqual("last", result.get_name())
+        self.assertEqual(["1", "2", "3", "4"], result_copy.as_list())
+        self.assertEqual({"last": "4"}, result_copy.as_dict())
+
     def testWithAttributeParseAction(self):
         """
         This unit test checks with_attribute in these ways:
