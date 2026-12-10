@@ -715,7 +715,7 @@ class ParseResults:
         """
         Returns a new deep copy of a :class:`ParseResults` object.
 
-        Mapping tokens retain their type and state, such as a
+        Dictionary tokens retain their type and state, such as a
         :class:`collections.defaultdict` default factory.
 
         .. doctest::
@@ -743,7 +743,11 @@ class ParseResults:
             elif isinstance(obj, (str, bytes)):
                 continue
             elif isinstance(obj, MutableMapping):
-                ret._toklist[i] = dest = _copy(obj)
+                # dict copies have independent storage; other mapping wrappers
+                # may share their backing data after a shallow copy.
+                ret._toklist[i] = dest = (
+                    _copy(obj) if isinstance(obj, dict) else type(obj)()
+                )
                 for k, v in obj.items():
                     dest[k] = v.deepcopy() if isinstance(v, ParseResults) else v
             elif isinstance(obj, Iterable):
