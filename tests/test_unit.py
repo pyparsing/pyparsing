@@ -307,6 +307,32 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
         print(ppt.with_line_numbers(transformed))
         self.assertEqual(sample.replace("check", "CHECK"), transformed)
 
+    def testTransformStringPreservesParserTabHandling(self):
+        source = "\tword"
+        for keep_tabs, start in ((False, 8), (True, 1)):
+            with self.subTest(keep_tabs=keep_tabs):
+                expr = pp.Word(pp.alphas).set_parse_action(ppc.upcase_tokens)
+                if keep_tabs:
+                    expr.parse_with_tabs()
+
+                self.assertEqual("\tWORD", expr.transform_string(source))
+                self.assertEqual(
+                    [(start, start + 4)],
+                    [(s, e) for _, s, e in expr.scan_string(source)],
+                )
+
+    def testTransformStringRestoresParserTabHandlingAfterFailure(self):
+        def fail(s, loc, toks):
+            raise pp.ParseFatalException(s, loc, "invalid token")
+
+        source = "\tword"
+        expr = pp.Word(pp.alphas).set_parse_action(fail)
+        with self.assertRaises(pp.ParseFatalException):
+            expr.transform_string(source)
+
+        expr.set_parse_action()
+        self.assertEqual([(8, 12)], [(s, e) for _, s, e in expr.scan_string(source)])
+
     def testTransformStringWithLeadingNotAny(self):
         sample = "print a100"
         keywords = set("print read".split())
