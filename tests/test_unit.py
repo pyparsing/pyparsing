@@ -11814,6 +11814,33 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
                 f"{expected_function!r} not found in ParseException.explain()",
             )
 
+    def testExceptionOutputWithControlCharInLine(self):
+        # issue #496 escaped the control characters in the line printed by
+        # set_debug(); explain() and mark_input_line() print the same line of
+        # input, where a '\r' still sent the terminal cursor back to column 0
+        # and the rest of the message overwrote the line
+        expr = pp.Word(pp.nums)[1, ...]
+
+        with self.assertRaisesParseException(
+            expected_msg="Expected end of text, found 'X'"
+        ) as ctx:
+            expr.parse_string("1 2\r3 4 X", parse_all=True)
+
+        pe = ctx.exception
+        self.assertEqual(
+            "1 2\\r3 4 X\n"
+            "         ^\n"
+            "ParseException: Expected end of text, found 'X'"
+            "  (at char 8), (line:1, col:9)",
+            pe.explain(depth=0),
+            "control characters in explain() output were not escaped",
+        )
+        self.assertEqual(
+            "1 2\\r3 4 >!<X",
+            pe.mark_input_line(),
+            "control characters in mark_input_line() output were not escaped",
+        )
+
     def testExpressionDefaultStrings(self):
         expr = pp.Word(pp.nums)
         print(expr)
