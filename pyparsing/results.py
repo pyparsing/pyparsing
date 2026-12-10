@@ -539,8 +539,6 @@ class ParseResults:
     def __add__(self, other: ParseResults) -> ParseResults:
         if not isinstance(other, ParseResults):
             return NotImplemented
-        if not other:
-            return self
 
         ret = self.copy()
         ret += other
