@@ -449,6 +449,10 @@ def original_text_for(
     locMarker = Empty().set_parse_action(lambda s, loc, t: loc)
     endlocMarker = locMarker.copy()
     endlocMarker.callPreparse = False
+    if not expr.skipWhitespace:
+        # the leading marker defines the whitespace policy for the whole
+        # expression, so it must honor the wrapped expression's policy
+        locMarker.leave_whitespace()
     matchExpr = locMarker("_original_start") + expr + endlocMarker("_original_end")
     if asString:
         extractText = lambda s, l, t: s[t._original_start : t._original_end]
