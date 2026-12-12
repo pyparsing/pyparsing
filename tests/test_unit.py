@@ -8486,6 +8486,16 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             msg="failed to parse hex integers",
         )
 
+    def testParseFilePreservesReadError(self):
+        class BrokenReader(StringIO):
+            def read(self, size=-1):
+                raise AttributeError("reader failed")
+
+        with BrokenReader() as stream:
+            with self.assertRaisesRegex(AttributeError, "reader failed"):
+                ppc.integer.parse_file(stream)
+            self.assertFalse(stream.closed)
+
     def testParseFile(self):
         s = """
         123 456 789
