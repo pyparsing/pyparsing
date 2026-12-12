@@ -12,7 +12,7 @@ class Shape:
         self.__dict__.update(tokens.as_dict())
 
     def area(self):
-        raise NotImplemented()
+        raise NotImplementedError
 
     def __str__(self):
         return "<{}>: {}".format(self.__class__.__name__, vars(self))
