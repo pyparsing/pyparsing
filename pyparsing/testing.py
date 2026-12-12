@@ -293,8 +293,12 @@ class pyparsing_test:
         pass base_1=False, to correspond to the loc value passed to the parse action.)
 
         :param s: string to be printed with line and column numbers
-        :param start_line: starting line number in s to print (default=1)
-        :param end_line: ending line number in s to print (default=len(s))
+        :param start_line: inclusive starting line number in s to print
+                           (1-based when ``base_1=True``, 0-based when ``base_1=False``;
+                           default is the first line)
+        :param end_line: inclusive ending line number in s to print
+                         (1-based when ``base_1=True``, 0-based when ``base_1=False``;
+                         default is the last line)
         :param expand_tabs: expand tabs to spaces, to match the pyparsing default
         :param eol_mark: string to mark the end of lines, helps visualize trailing spaces
         :param mark_spaces: special character to display in place of spaces
@@ -325,7 +329,7 @@ class pyparsing_test:
             mark_control = typing.cast(str, mark_control)
             if mark_control == "unicode":
                 transtable_map = {
-                    c: u for c, u in zip(range(0, 33), range(0x2400, 0x2433))
+                    c: u for c, u in zip(range(0, 33), range(0x2400, 0x2433)) if c != 10
                 }
                 transtable_map[127] = 0x2421
                 tbl = str.maketrans(transtable_map)
@@ -342,22 +346,29 @@ class pyparsing_test:
                 s = s.translate(tbl)
             else:
                 s = s.replace(" ", mark_spaces)
-        if start_line is None:
-            start_line = 0
-        if end_line is None:
-            end_line = len(s.splitlines())
-        end_line = min(end_line, len(s.splitlines()))
-        start_line = min(max(0, start_line), end_line)
-
         if mark_control != "unicode":
-            s_lines = s.splitlines()[max(start_line - base_1, 0) : end_line]
+            all_lines = s.splitlines()
+        elif s:
+            all_lines = [line + "␊" for line in s.removesuffix("\n").split("\n")]
         else:
-            s_lines = [
-                line + "␊"
-                for line in s.split("␊")[max(start_line - base_1, 0) : end_line]
-            ]
-        if not s_lines:
+            all_lines = []
+        if not all_lines:
             return ""
+
+        line_offset = 1 if base_1 else 0
+        min_line = line_offset
+        max_line = len(all_lines) - 1 + line_offset
+
+        if start_line is None:
+            start_line = min_line
+        if end_line is None:
+            end_line = max_line
+        start_line = max(min_line, start_line)
+        end_line = min(end_line, max_line)
+        if start_line > end_line:
+            return ""
+
+        s_lines = all_lines[start_line - line_offset : end_line - line_offset + 1]
 
         lineno_width = len(str(end_line))
         max_line_len = max(len(line) for line in s_lines)
@@ -377,8 +388,8 @@ class pyparsing_test:
             header0 = ""
 
         header1 = (
-            ("" if base_1 else " ")
-            + lead
+            lead
+            + ("" if base_1 else " ")
             + "".join(f"         {(i + 1) % 10}" for i in range(-(-max_line_len // 10)))
             + "\n"
         )
@@ -392,7 +403,7 @@ class pyparsing_test:
             + header2
             + "\n".join(
                 f"{indent}{i:{lineno_width}d}:{line}{eol_mark}"
-                for i, line in enumerate(s_lines, start=start_line + base_1)
+                for i, line in enumerate(s_lines, start=start_line)
             )
             + "\n"
         )
