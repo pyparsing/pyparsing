@@ -2271,12 +2271,13 @@ class ParserElement(ABC):
 
         parse_all = parse_all or parseAll
         try:
-            file_or_filename = typing.cast(TextIO, file_or_filename)
-            file_contents = file_or_filename.read()
+            read = typing.cast(TextIO, file_or_filename).read
         except AttributeError:
             file_or_filename = typing.cast(str, file_or_filename)
             with open(file_or_filename, "r", encoding=encoding) as f:
                 file_contents = f.read()
+        else:
+            file_contents = read()
         try:
             return self.parse_string(file_contents, parse_all)
         except ParseBaseException as exc:
