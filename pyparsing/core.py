@@ -6991,10 +6991,10 @@ quoted_string = Combine(
 # XXX: Is there some way to make this show up in API docs?
 # .. versionadded:: 3.1.0
 python_quoted_string = Combine(
-    Regex(r'"""(?:[^"\\]|"(?!"")|\\.)*"""', flags=re.MULTILINE).set_name(
+    Regex(r'"""(?:[^"\\]|"(?!"")|\\.)*"""', flags=re.MULTILINE | re.DOTALL).set_name(
         "multiline double quoted string"
     )
-    ^ Regex(r"'''(?:[^'\\]|'(?!'')|\\.)*'''", flags=re.MULTILINE).set_name(
+    ^ Regex(r"'''(?:[^'\\]|'(?!'')|\\.)*'''", flags=re.MULTILINE | re.DOTALL).set_name(
         "multiline single quoted string"
     )
     ^ Regex(r'"(?:[^"\n\r\\]|(?:\\(?:[^x]|x[0-9a-fA-F])))*"').set_name(
