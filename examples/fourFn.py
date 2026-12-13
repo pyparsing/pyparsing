@@ -37,7 +37,7 @@ def push_unary_minus(toks):
     for t in toks:
         if t == "-":
             exprStack.append("unary -")
-        else:
+        elif t != "+":
             break
 
 
