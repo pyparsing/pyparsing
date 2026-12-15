@@ -74,7 +74,7 @@ If you have an example you wish to submit, please follow these guidelines.
   import keyword
   python_keywords = keyword.kwlist
   any_keyword = pp.MatchFirst(pp.Keyword(kw)
-                              for kw in python_keywords))
+                              for kw in python_keywords)
   ```
 
 - Learn [Common Pitfalls When Writing Parsers][pitfalls] and
