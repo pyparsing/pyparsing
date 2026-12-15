@@ -255,6 +255,39 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             msg="scan_string with overlaps failed",
         )
 
+    def testScanStringWithOverlapAfterSkippedWhitespace(self):
+        # overlapping matches must also be found when the first match was
+        # preceded by skipped whitespace
+        parser = pp.Literal("aa")
+        with_overlaps = [(s, e) for t, s, e in parser.scan_string(" aaa", overlap=True)]
+        self.assertEqual(
+            [(1, 3), (2, 4)],
+            with_overlaps,
+            msg="scan_string with overlaps after skipped whitespace failed",
+        )
+
+        # whitespace-separated matches are unaffected
+        parser = pp.Literal("ab")
+        with_overlaps = [
+            (s, e) for t, s, e in parser.scan_string("ab ab ab", overlap=True)
+        ]
+        self.assertEqual(
+            [(0, 2), (3, 5), (6, 8)],
+            with_overlaps,
+            msg="scan_string with overlaps across whitespace failed",
+        )
+
+        # without overlap, positions are unchanged
+        parser = pp.Literal("aa")
+        without_overlaps = [
+            (s, e) for t, s, e in parser.scan_string(" aaab")
+        ]
+        self.assertEqual(
+            [(1, 3)],
+            without_overlaps,
+            msg="scan_string without overlaps changed",
+        )
+
     def testCombineWithResultsNames(self):
         # test case reproducing Issue #350
         from pyparsing import White, alphas, Word

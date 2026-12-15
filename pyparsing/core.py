@@ -1463,11 +1463,10 @@ class ParserElement(ABC):
                             )
                         yield tokens, preloc, nextLoc
                         if overlap:
-                            nextloc = preparseFn(instring, loc)
-                            if nextloc > loc:
-                                loc = nextLoc
-                            else:
-                                loc += 1
+                            # resume scanning just after the start of this
+                            # match, so that matches overlapping it are found,
+                            # even when whitespace was skipped before the match
+                            loc = preloc + 1
                         else:
                             loc = nextLoc
                     else:
