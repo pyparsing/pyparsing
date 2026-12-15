@@ -5962,6 +5962,34 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
         expr._parse("(outer (inner) tail)", 0, do_actions=False)
         self.assertEqual(action_locations, [])
 
+    def testNestedExprParseActionAppliesToInnerExpressionWithMulticharDelimiters(self):
+        # Issue #695 - a parse action on nested_expr must run for both the
+        # outer and inner matches (3.3.3's _NestedExpr helper skipped the
+        # inner one for multi-character delimiters).
+        prior_ws_chars = pp.ParserElement.DEFAULT_WHITE_CHARS
+        try:
+            pp.ParserElement.set_default_whitespace_chars("")
+
+            def strip_template(s, loc, toks):
+                toks = toks.as_list(flatten=True)
+                tag = toks[0]
+                tag_args = toks[1:]
+                return [tag.partition("|")[-1], *tag_args]
+
+            template_expr = pp.nested_expr(
+                opener="{{",
+                closer="}}",
+                ignore_expr=None,
+            ).set_parse_action(strip_template)
+        finally:
+            pp.ParserElement.set_default_whitespace_chars(prior_ws_chars)
+
+        text_in = "{{citation|citation={{Romain|Surr\u00e9alisme}} citation continue}}"
+        self.assertEqual(
+            "citation=Surr\u00e9alisme citation continue",
+            template_expr.transform_string(text_in),
+        )
+
     def testNestedExpressionCopyParseActionsAreNotRecursive(self):
         action_locations = []
 

@@ -25,7 +25,7 @@ Required Python versions by pyparsing version
 +--------------------------------------------------+-------------------+
 
 
-Version 3.3.4 - In development
+Version 3.3.4 - December, 2026
 ------------------------------
 - Restored the recursive `infix_notation` implementation from pyparsing 3.3.2
   to preserve operator matching, token nesting, and results names (issues
@@ -75,6 +75,10 @@ Version 3.3.4 - In development
 - Added unit tests adapted from apache/iceberg-python's row filter parser,
   which is built on `infix_notation`, to catch regressions like those in
   pyparsing 3.3.3 #672. Submitted by G.Sanjana Reddy et AI
+
+- Added a regression test that a parse action on `nested_expr` runs for inner
+  matches as well as the outer one when using multi-character delimiters.
+  Submitted by ANSHUL SINGH et AI.
 
 
 Version 3.3.3 - September, 2026
