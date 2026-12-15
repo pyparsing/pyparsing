@@ -669,6 +669,28 @@ def nested_expr(
     return ret
 
 
+def _drop_duplicate_attributes(
+    tokens: ParseResults,
+) -> typing.Optional[ParseResults]:
+    """Internal helper to keep only the first of any repeated start-tag
+    attribute, matching how HTML5 and XML treat a repeated attribute name"""
+    if len(tokens) < 2:
+        return None
+
+    names = [attr[0] for attr in tokens]
+    if len(names) == len(set(names)):
+        return None
+
+    seen: set = set()
+    first_occurrences = []
+    for name, attr in zip(names, tokens):
+        if name in seen:
+            continue
+        seen.add(name)
+        first_occurrences.append(attr)
+    return ParseResults(first_occurrences)
+
+
 def _makeTags(tagStr, xml, suppress_LT=Suppress("<"), suppress_GT=Suppress(">")):
     """Internal helper to construct opening and closing tag expressions,
     given a tag name"""
@@ -684,7 +706,11 @@ def _makeTags(tagStr, xml, suppress_LT=Suppress("<"), suppress_GT=Suppress(">"))
         openTag = (
             suppress_LT
             + tagStr("tag")
-            + Dict(ZeroOrMore(Group(tagAttrName + Suppress("=") + tagAttrValue)))
+            + Dict(
+                ZeroOrMore(
+                    Group(tagAttrName + Suppress("=") + tagAttrValue)
+                ).add_parse_action(_drop_duplicate_attributes)
+            )
             + Opt("/", default=[False])("empty").set_parse_action(
                 lambda s, l, t: t[0] == "/"
             )
@@ -703,7 +729,7 @@ def _makeTags(tagStr, xml, suppress_LT=Suppress("<"), suppress_GT=Suppress(">"))
                         tagAttrName.set_parse_action(lambda t: t[0].lower())
                         + Opt(Suppress("=") + tagAttrValue)
                     )
-                )
+                ).add_parse_action(_drop_duplicate_attributes)
             )
             + Opt("/", default=[False])("empty").set_parse_action(
                 lambda s, l, t: t[0] == "/"
