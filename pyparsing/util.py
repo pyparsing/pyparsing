@@ -81,6 +81,23 @@ def line(loc: int, strg: str) -> str:
     return strg[last_cr + 1 : next_cr] if next_cr >= 0 else strg[last_cr + 1 :]
 
 
+# control characters escaped so they can't corrupt a printed line of input
+# (for example a stray '\r' would otherwise return the cursor to column 0)
+_control_char_map = {c: repr(chr(c))[1:-1] for c in (*range(0x20), 0x7F)}
+
+
+def _escape_control_chars(line_str: str, col_num: int = 1) -> tuple[str, int]:
+    """
+    Escape the control characters in a line of input that is about to be
+    displayed, and return the display column of col_num, which moves right
+    as escaping widens the text before it.
+    """
+    return (
+        line_str.translate(_control_char_map),
+        len(line_str[: col_num - 1].translate(_control_char_map)) + 1,
+    )
+
+
 class _UnboundedCache:
     def __init__(self):
         cache = {}
