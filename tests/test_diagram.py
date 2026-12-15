@@ -331,6 +331,28 @@ class TestRailroadDiagrams(unittest.TestCase):
 
         self.assertIn(expStyle, diag_html_capture.getvalue())
 
+    def test_create_diagram_template_kwargs(self):
+        # template kwargs must not be passed on to railroad.Diagram, which no
+        # longer accepts arbitrary kwargs as of railroad-diagrams 4.0
+        grammar = pp.Word(pp.alphas).set_name("word") + pp.Word(pp.nums)
+        diag_strio = StringIO()
+        grammar.create_diagram(
+            diag_strio,
+            css="",
+            head="<!-- custom head -->",
+            body="<p>custom body</p>",
+        )
+        diag_html = diag_strio.getvalue()
+        self.assertIn("<!-- custom head -->", diag_html)
+        self.assertIn("<p>custom body</p>", diag_html)
+
+    def test_to_railroad_passes_diagram_type(self):
+        # kwargs that railroad.Diagram does accept are still passed through
+        grammar = pp.Word(pp.alphas).set_name("word") + pp.Word(pp.nums)
+        railroad = to_railroad(grammar, diagram_kwargs={"type": "complex", "css": ""})
+        self.assertTrue(railroad)
+        self.assertTrue(all(diag.diagram.type == "complex" for diag in railroad))
+
 
 if __name__ == "__main__":
     unittest.main()
