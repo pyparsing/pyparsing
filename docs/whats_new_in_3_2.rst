@@ -17,11 +17,9 @@ Supported Python versions
 
 - Added support for Python 3.13 and 3.14.
 
-- Python versions before 3.9 are no longer supported.
-  Removed legacy Py2.x support and other deprecated features. Pyparsing
-  now requires Python 3.9 or later. If you are using an earlier 3.x
-  version of Python, use pyparsing 3.1; for Python 2.x, use Pyparsing
-  2.4.7.
+- Pyparsing 3.2.x requires Python 3.9 or later. Use pyparsing 3.1.4 for
+  Python 3.6.8 through 3.8, or pyparsing 2.4.7 for older Python versions
+  supported by that release. Python 2 support ended in pyparsing 3.0.
 
 
 New Features
