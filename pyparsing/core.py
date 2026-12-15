@@ -1784,6 +1784,7 @@ class ParserElement(ABC):
             # A single optional element stays ``Opt``. A named ``ZeroOrMore``
             # always stores a list, so ``expr[0, 1]("name")`` would no longer
             # match a named ``Opt`` (issue #674).
+            optionalTail: ParserElement
             if optElements == 1:
                 optionalTail = Opt(self)
             else:
