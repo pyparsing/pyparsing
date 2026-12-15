@@ -40,7 +40,7 @@ diagrams = [
 
 [project.urls]
 Homepage = "https://github.com/pyparsing/pyparsing/"
-Documentation = "https://pyparsing-docs.readthedocs.io/en/latest/"
+Documentation = "https://pyparsing-docs.readthedocs.io/en/stable/"
 Source = "https://github.com/pyparsing/pyparsing.git"
 
 [tool.flit.sdist]
