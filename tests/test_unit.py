@@ -1518,6 +1518,29 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
         self.assertTrue(success1 and success2, "Python quoted string matching failure")
         # fmt: on
 
+    def testPythonQuotedStringLineContinuation(self):
+        # a backslash-newline inside a triple-quoted string is a line continuation
+        # and part of the string; the escape alternative could not match it, so the
+        # literal was reported as the empty string that starts it
+        for literal in (
+            '"""abc\\\ndef"""',
+            "'''abc\\\ndef'''",
+            '"""say "hi"\\\nbye"""',
+            "'''say 'hi'\\\nbye'''",
+        ):
+            with self.subTest(literal=literal):
+                self.assertParseAndCheckList(
+                    pp.python_quoted_string, literal, [literal]
+                )
+
+        # the contents of such a literal no longer leak out as unmatched text
+        self.assertEqual(
+            "doc = \nos.system(cmd)\n",
+            pp.python_quoted_string.suppress().transform_string(
+                'doc = """say "hi"\\\nbye"""\nos.system(cmd)\n'
+            ),
+        )
+
     def testQuotedStringUnterminatedBacktracking(self):
         # overlapping alternatives in the quoted string regexes made an unterminated
         # string backtrack exponentially; each of these took several seconds or more
