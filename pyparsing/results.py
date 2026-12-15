@@ -621,7 +621,8 @@ class ParseResults:
         if flatten:
             return _flatten(self)
         else:
-            ret = cur = []
+            ret: list = []
+            cur: list = ret
             iter_stack = [iter(self)]
             ret_stack = [cur]
             while iter_stack:
