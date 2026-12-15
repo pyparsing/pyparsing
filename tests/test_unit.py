@@ -9208,6 +9208,56 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             result, ["body", False, "Hello", "</body>"], msg="issue using make_xml_tags"
         )
 
+    def testMakeTagsQuotedAttributeValues(self):
+        """test that a quoted tag attribute value ends at the first matching quote"""
+
+        a, _ = pp.make_html_tags("a")
+        for tst in (r'<a href="x\" title="y">', r"<a href='x\' title='y'>"):
+            with self.subTest(tst=tst):
+                result = a.parse_string(tst, parse_all=True)
+                self.assertParseResultsEquals(
+                    result,
+                    expected_dict={
+                        "tag": "a",
+                        "href": "x\\",
+                        "title": "y",
+                        "empty": False,
+                        "startA": {
+                            "tag": "a",
+                            "href": "x\\",
+                            "title": "y",
+                            "empty": False,
+                        },
+                    },
+                )
+
+        item, _ = pp.make_xml_tags("item")
+        result = item.parse_string(r'<item name="a\" other="b">', parse_all=True)
+        self.assertParseResultsEquals(
+            result,
+            expected_dict={
+                "tag": "item",
+                "name": "a\\",
+                "other": "b",
+                "empty": False,
+                "startItem": {
+                    "tag": "item",
+                    "name": "a\\",
+                    "other": "b",
+                    "empty": False,
+                },
+            },
+        )
+
+        # a value that ran past its closing quote also ran past the '>', so the
+        # open tag did not match and the tag was left in place
+        stripper = (pp.any_open_tag | pp.any_close_tag).suppress()
+        self.assertEqual(
+            "",
+            stripper.transform_string(r'<img src="x\" onerror="alert(1)">'),
+            "tag with a backslash before the closing quote not matched",
+        )
+
     def testFollowedBy(self):
         expr = pp.Word(pp.alphas)("item") + pp.FollowedBy(ppc.integer("qty"))
         result = expr.parse_string("balloon 99", parse_all=False)

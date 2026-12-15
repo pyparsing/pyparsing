@@ -679,8 +679,11 @@ def _makeTags(tagStr, xml, suppress_LT=Suppress("<"), suppress_GT=Suppress(">"))
         resname = tagStr.name
 
     tagAttrName = Word(alphas, alphanums + "_-:")
+    # attribute values in HTML and XML have no escape sequences: a quoted value ends
+    # at the first matching quote. quoted_string and dbl_quoted_string accept \" and ""
+    # as escaped quotes, which runs the value past the end of the tag.
     if xml:
-        tagAttrValue = dbl_quoted_string.copy().set_parse_action(remove_quotes)
+        tagAttrValue = QuotedString('"', convert_whitespace_escapes=False)
         openTag = (
             suppress_LT
             + tagStr("tag")
@@ -691,8 +694,10 @@ def _makeTags(tagStr, xml, suppress_LT=Suppress("<"), suppress_GT=Suppress(">"))
             + suppress_GT
         )
     else:
-        tagAttrValue = quoted_string.copy().set_parse_action(remove_quotes) | Word(
-            printables, exclude_chars=">"
+        tagAttrValue = (
+            QuotedString('"', convert_whitespace_escapes=False)
+            | QuotedString("'", convert_whitespace_escapes=False)
+            | Word(printables, exclude_chars=">")
         )
         openTag = (
             suppress_LT
