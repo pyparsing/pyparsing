@@ -72,6 +72,10 @@ Version 3.3.4 - In development
 - Fixed recursive implementations of `ParseResults.as_list()` and internal
   `_flatten` utility to each use its own managed stack of iterators.
 
+- Added unit tests adapted from apache/iceberg-python's row filter parser,
+  which is built on `infix_notation`, to catch regressions like those in
+  pyparsing 3.3.3 #672. Submitted by G.Sanjana Reddy et AI
+
 
 Version 3.3.3 - September, 2026
 -------------------------------
