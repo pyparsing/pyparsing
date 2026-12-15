@@ -25,7 +25,7 @@ Required Python versions by pyparsing version
 +--------------------------------------------------+-------------------+
 
 
-Version 3.3.4rc1 - In development
+Version 3.3.4 - In development
 ------------------------------
 - Restored the recursive `infix_notation` implementation from pyparsing 3.3.2
   to preserve operator matching, token nesting, and results names (issues
@@ -68,6 +68,9 @@ Version 3.3.4rc1 - In development
 - Fixed HTML escaping of parser element names in railroad diagrams generated
   by `create_diagram`; names were previously written into the page headings as
   raw markup. PR #730 submitted by Karan Kumar et AI.
+
+- Fixed recursive implementations of `ParseResults.as_list()` and internal
+  `_flatten` utility to each use its own managed stack of iterators.
 
 
 Version 3.3.3 - September, 2026

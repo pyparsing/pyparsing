@@ -4273,10 +4273,12 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             with self.subTest():
                 print(test_string)
                 observed = fn_call.parse_string(test_string, parse_all=True)
-                print(observed.as_list())
-                self.assertEqual(expected, observed.as_list())
-                print(observed.as_list(flatten=True))
-                self.assertEqual(flatten(expected), observed.as_list(flatten=True))
+                observed_list = observed.as_list()
+                print(observed_list)
+                self.assertEqual(expected, observed_list)
+                observed_flat = observed.as_list(flatten=True)
+                print(observed_flat)
+                self.assertEqual(flatten(expected), observed_flat)
                 print()
 
     def testParseResultsCopy(self):
