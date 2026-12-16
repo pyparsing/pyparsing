@@ -5,6 +5,7 @@ from functools import lru_cache, wraps
 import inspect
 import itertools
 import types
+from collections.abc import Iterable as _Iterable
 from typing import Callable, Union, Iterable, TypeVar, cast, Any
 import warnings
 
@@ -327,16 +328,18 @@ def _collapse_string_to_ranges(
     return "".join(ret)
 
 
-def _flatten(ll: Iterable) -> list:
-    ret = []
+def _flatten(ll: Iterable, ret: Union[list, None] = None) -> list:
+    # Append leaves directly to one output list, even for nested groups.
+    if ret is None:
+        ret = []
     for i in ll:
         # Developer notes:
         # - do not collapse this section of code, isinstance checks are done
         # in optimal order
         if isinstance(i, str):
             ret.append(i)
-        elif isinstance(i, Iterable):
-            ret.extend(_flatten(i))
+        elif isinstance(i, _Iterable):
+            _flatten(i, ret)
         else:
             ret.append(i)
     return ret
