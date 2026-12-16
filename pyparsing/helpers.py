@@ -214,18 +214,16 @@ def one_of(
     as_keyword: bool = False,
     **kwargs,
 ) -> ParserElement:
-    """Helper to quickly define a set of alternative :class:`Literal` s,
-    and makes sure to do longest-first testing when there is a conflict,
-    regardless of the input order, but returns
-    a :class:`MatchFirst` for best performance.
+    """Match one of several literal strings, trying longer alternatives
+    before their prefixes regardless of the input order.
 
     :param strs: a string of space-delimited literals, or a collection of
        string literals
     :param caseless: treat all literals as caseless
-    :param use_regex: bool - as an optimization, will
-       generate a :class:`Regex` object; otherwise, will generate
-       a :class:`MatchFirst` object (if ``caseless=True`` or
-       ``as_keyword=True``, or if creating a :class:`Regex` raises an exception)
+    :param use_regex: By default, combine the alternatives into a single
+       :class:`Regex`, including when ``caseless`` or ``as_keyword`` is enabled.
+       Set this to ``False`` to use :class:`MatchFirst` instead. This is also
+       the fallback if the regular expression fails to compile.
     :param as_keyword: bool - enforce :class:`Keyword`-style matching on the
        generated expressions
 
