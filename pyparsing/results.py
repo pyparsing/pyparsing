@@ -642,7 +642,7 @@ class ParseResults:
         """
 
         if flatten:
-            return [*_flatten(self)]
+            return _flatten(self)
         else:
             return [
                 res.as_list() if isinstance(res, ParseResults) else res

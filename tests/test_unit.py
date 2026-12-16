@@ -4387,6 +4387,17 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
                 self.assertEqual(flatten(expected), observed.as_list(flatten=True))
                 print()
 
+    def testFlattenedResultsAreIndependent(self):
+        nested = pp.ParseResults(["alpha", ["beta", ("gamma", 0)], []])
+        tokens = pp.ParseResults([nested, "delta"])
+        expected = ["alpha", "beta", "gamma", 0, "delta"]
+
+        first = tokens.as_list(flatten=True)
+        self.assertEqual(first, expected)
+        first.clear()
+        self.assertEqual(tokens.as_list(flatten=True), expected)
+        self.assertEqual(nested.as_list(flatten=True), expected[:-1])
+
     def testParseResultsCopy(self):
         expr = (
             pp.Word(pp.nums)
