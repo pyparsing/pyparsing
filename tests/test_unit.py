@@ -7961,6 +7961,58 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             )
             self.assertTrue(success, "error in detecting invalid IPv6 address")
 
+        with self.subTest("IPv6 address with embedded IPv4 success run_tests"):
+            success, _ = ppc.ipv6_address.run_tests(
+                """
+                # IPv4-compatible
+                ::192.0.2.1
+
+                # IPv4-mapped, any hex case
+                ::FFFF:192.0.2.1
+
+                # NAT64 well-known prefix (RFC 6052)
+                64:ff9b::192.0.2.33
+
+                # full form, 6 groups before the IPv4 part
+                1:2:3:4:5:6:192.0.2.1
+
+                # compressed forms
+                1::5:6:192.0.2.1
+                1:2:3:4:5::192.0.2.1
+                ::ffff:0:192.0.2.1
+                """
+            )
+            self.assertTrue(
+                success, "error in parsing valid IPv6 address with embedded IPv4"
+            )
+
+        with self.subTest("IPv6 address with embedded IPv4 expected failure run_tests"):
+            success, _ = ppc.ipv6_address.run_tests(
+                """
+                # too many groups with the IPv4 part
+                1:2:3:4:5:6:7:192.0.2.1
+                1:2:3:4:5:6::192.0.2.1
+
+                # too few groups without "::"
+                1:2:3:4:5:192.0.2.1
+
+                # invalid IPv4 part
+                ::ffff:256.0.2.1
+                64:ff9b::192.0.2
+                """,
+                failure_tests=True,
+            )
+            self.assertTrue(
+                success, "error in detecting invalid IPv6 address with embedded IPv4"
+            )
+
+        with self.subTest("IPv6 address with embedded IPv4 is a single token"):
+            for address in ("64:ff9b::192.0.2.33", "1:2:3:4:5:6:192.0.2.1"):
+                self.assertEqual(
+                    [address],
+                    ppc.ipv6_address.parse_string(address, parse_all=True).as_list(),
+                )
+
         with self.subTest("ppc.number success run_tests"):
             success, _ = ppc.number.run_tests(
                 """
