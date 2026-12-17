@@ -2,6 +2,7 @@
 from .core import *
 from .helpers import DelimitedList, any_open_tag, any_close_tag
 from datetime import datetime, timedelta
+import re
 import sys
 
 PY_310_OR_LATER = sys.version_info >= (3, 10)
@@ -518,7 +519,10 @@ class pyparsing_common:
         r"(\?(?P<query>[^#]*))?"
         # fragment (optional)
         r"(#(?P<fragment>\S*))?"
-        r")"
+        r")",
+        # scheme and host are case-insensitive (RFC 3986 sections 3.1 and
+        # 3.2.2); the source regex is meant to be used with the "i" flag
+        flags=re.IGNORECASE,
     ).set_name("url")
     """
     URL (http/https/ftp scheme)

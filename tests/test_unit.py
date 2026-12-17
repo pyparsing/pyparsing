@@ -8293,9 +8293,22 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             ftp://foo.bar/baz
             http://foo.bar/?q=Test%20URL-encoded%20stuff
             http://مثال.إختبار
+            HTTPS://WWW.EXAMPLE.COM/
+            https://GitHub.com/pyparsing/pyparsing
+            http://Example.com:8080/Path?Query=1#Frag
+            FTP://Foo.Bar/baz
             """
         success, report = ppc.url.run_tests(url_good_tests)
         self.assertTrue(success)
+
+        # the parsed host keeps the case it was written in
+        result = ppc.url.parse_string("https://GitHub.com/pyparsing", parse_all=True)
+        self.assertEqual("https", result.scheme.lower())
+        self.assertEqual("GitHub.com", result.host)
+
+        # a mixed-case URL is found inside running text
+        found = ppc.url.search_string("see https://www.Python.org/downloads/ for more")
+        self.assertEqual(["https://www.Python.org/downloads/"], [r.url for r in found])
 
         url_bad_tests = """\
             http://
