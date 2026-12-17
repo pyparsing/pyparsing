@@ -7,6 +7,15 @@ import sys
 PY_310_OR_LATER = sys.version_info >= (3, 10)
 
 
+def _divide_fraction(s: str, l: int, t: ParseResults) -> float:
+    """Parse action for ``pyparsing_common.fraction``: divide the numerator by
+    the denominator, failing the match instead of raising ``ZeroDivisionError``
+    when the denominator is zero."""
+    if t[-1] == 0:
+        raise ParseException(s, l, "fraction has a zero denominator")
+    return t[0] / t[-1]
+
+
 # some other useful expressions - using lower-case class name since we are really using this as a namespace
 class pyparsing_common:
     """Here are some common low-level expressions that may be useful in
@@ -230,7 +239,7 @@ class pyparsing_common:
         )
     ).set_name("fraction")
     """fractional expression of an integer divided by an integer, converts to a float"""
-    fraction.add_parse_action(lambda tt: tt[0] / tt[-1])
+    fraction.add_parse_action(_divide_fraction)
 
     mixed_integer = (
         fraction | signed_integer + Opt(Opt("-").suppress() + fraction)
