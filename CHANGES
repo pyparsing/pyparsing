@@ -31,6 +31,9 @@ Version 3.3.3 - in development
   The unquote regex is built from an rf-string, so the ``{3}``, ``{2}``,
   and ``{4}`` quantifiers were being treated as f-string fields.
   Fixes Issue #679, submitted by ANSHUL SINGH et AI.
+- Fixed parse action ``ParseException`` messages being replaced by enclosing
+  named expressions, including ``Or`` and ``MatchFirst`` alternatives.
+  Submitted by WU Leizhi et AI.
 
 - Added support for Python 3.15.
 
