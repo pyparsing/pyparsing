@@ -8162,6 +8162,19 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             )
             self.assertTrue(success, "failed to parse valid fraction")
 
+        with self.subTest("ppc.fraction with a zero denominator fails to match"):
+            for expr in (ppc.fraction, ppc.mixed_integer):
+                for text in ("1/0", "0/0", "1/-0", "2 1/0", "2-1/0"):
+                    with self.subTest(expr=expr, text=text):
+                        with self.assertRaises(pp.ParseException):
+                            expr.parse_string(text, parse_all=True)
+
+            # a failed fraction lets an alternative match instead of raising
+            ratio = ppc.fraction | pp.Word(pp.nums + "/")
+            self.assertEqual(
+                [0.75, "1/0"], ratio[1, ...].parse_string("3/4 1/0").as_list()
+            )
+
         with self.subTest("ppc.mixed_integer success run_tests"):
             success, _ = ppc.mixed_integer.run_tests(
                 """
