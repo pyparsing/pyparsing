@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import collections
+from copy import copy as _copy
 from collections.abc import (
     MutableMapping,
     Mapping,
@@ -714,6 +715,21 @@ class ParseResults:
         """
         Returns a new deep copy of a :class:`ParseResults` object.
 
+        Dictionary tokens retain their type and state, such as a
+        :class:`collections.defaultdict` default factory. Their shallow-copy
+        protocol must return independent storage when nested results are copied.
+
+        .. doctest::
+
+           >>> from collections import defaultdict
+           >>> original = pp.ParseResults([defaultdict(list)])
+           >>> cloned = original.deepcopy()
+           >>> cloned[0]["new"].append(1)
+           >>> list(original[0])
+           []
+           >>> cloned[0]["new"]
+           [1]
+
         .. versionadded:: 3.1.0
         """
         ret = self.copy()
@@ -727,7 +743,19 @@ class ParseResults:
                 ret._toklist[i] = obj.deepcopy()
             elif isinstance(obj, (str, bytes)):
                 continue
+            elif isinstance(obj, dict):
+                ret._toklist[i] = copied_dict = _copy(obj)
+                for k, v in obj.items():
+                    if isinstance(v, ParseResults):
+                        if copied_dict is obj:
+                            raise TypeError(
+                                "dict token shallow copy must be independent"
+                            )
+                        # Replace values in copied dict storage without
+                        # invoking insertion-only subclass setters.
+                        dict.__setitem__(copied_dict, k, v.deepcopy())
             elif isinstance(obj, MutableMapping):
+                # Mapping wrappers may share backing data after a shallow copy.
                 ret._toklist[i] = dest = type(obj)()
                 for k, v in obj.items():
                     dest[k] = v.deepcopy() if isinstance(v, ParseResults) else v

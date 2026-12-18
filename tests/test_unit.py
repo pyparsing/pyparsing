@@ -4583,6 +4583,105 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             ],
         )
 
+    def testParseResultsDeepcopyMappingState(self):
+
+        class WrappedMapping(collections.abc.MutableMapping):
+            def __init__(self, **values):
+                self.store = dict(values)
+
+            def __getitem__(self, key):
+                return self.store[key]
+
+            def __setitem__(self, key, value):
+                self.store[key] = value
+
+            def __delitem__(self, key):
+                del self.store[key]
+
+            def __iter__(self):
+                return iter(self.store)
+
+            def __len__(self):
+                return len(self.store)
+
+        class TaggedDict(dict):
+            def __init__(self, tag, **values):
+                super().__init__(**values)
+                self.tag = tag
+
+        mappings = [
+            collections.defaultdict(list, child=pp.ParseResults(["original"])),
+            TaggedDict("source", child=pp.ParseResults(["original"])),
+            dict(child=pp.ParseResults(["original"])),
+            collections.OrderedDict(child=pp.ParseResults(["original"])),
+            WrappedMapping(child=pp.ParseResults(["original"])),
+        ]
+        for mapping in mappings:
+            with self.subTest(mapping_type=type(mapping).__name__):
+                result = pp.Empty().set_parse_action(lambda: [mapping]).parse_string("")
+                result["payload"] = mapping
+                original_child = mapping["child"]
+                cloned = result.deepcopy()
+                copied_mapping = cloned[0]
+
+                self.assertIs(type(copied_mapping), type(mapping))
+                self.assertIsNot(copied_mapping, mapping)
+                self.assertIs(cloned["payload"], copied_mapping)
+                self.assertIs(mapping["child"], original_child)
+                self.assertIsNot(copied_mapping["child"], mapping["child"])
+                self.assertEqual(copied_mapping["child"].as_list(), ["original"])
+                copied_mapping["child"][0] = "changed"
+                self.assertEqual(mapping["child"].as_list(), ["original"])
+                if isinstance(mapping, collections.defaultdict):
+                    self.assertIs(copied_mapping.default_factory, list)
+                    copied_mapping["new"].append("item")
+                    self.assertNotIn("new", mapping)
+                elif isinstance(mapping, TaggedDict):
+                    self.assertEqual(copied_mapping.tag, "source")
+
+    def testParseResultsDeepcopyWriteOnceDict(self):
+        class WriteOnceDict(dict):
+            def __setitem__(self, key, value):
+                if key in self:
+                    raise ValueError("duplicate key")
+                super().__setitem__(key, value)
+
+        for nested in (False, True):
+            with self.subTest(nested=nested):
+                payload = WriteOnceDict()
+                payload.tag = "source"
+                payload["first"] = pp.ParseResults(["original"]) if nested else object()
+                payload["second"] = "last"
+                original = payload["first"]
+                result = pp.Empty().set_parse_action(lambda: [payload]).parse_string("")
+                result["payload"] = payload
+                copied = result.deepcopy()
+                self.assertIs(type(copied[0]), WriteOnceDict)
+                self.assertIsNot(copied[0], payload)
+                self.assertIs(copied["payload"], copied[0])
+                self.assertEqual(list(copied[0]), ["first", "second"])
+                self.assertEqual(copied[0].tag, "source")
+                self.assertIs(payload["first"], original)
+                if nested:
+                    self.assertIsNot(copied[0]["first"], original)
+                    copied[0]["first"][0] = "changed"
+                    self.assertEqual(original.as_list(), ["original"])
+                else:
+                    self.assertIs(copied[0]["first"], original)
+
+    def testParseResultsDeepcopySelfCopyDict(self):
+        class SelfCopyDict(dict):
+            def __copy__(self):
+                return self
+
+        original = pp.ParseResults(["original"])
+        payload = SelfCopyDict(child=original)
+        result = pp.ParseResults([payload])
+        with self.assertRaisesRegex(TypeError, "shallow copy must be independent"):
+            result.deepcopy()
+        self.assertIs(payload["child"], original)
+        self.assertEqual(original.as_list(), ["original"])
+
     def testParseResultsDeepcopy4(self):
         # a top-level results name pointing at a mutable sub-ParseResults
         # (the named token is also the list item) must be deep-copied, so the
