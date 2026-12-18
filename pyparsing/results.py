@@ -716,7 +716,8 @@ class ParseResults:
         Returns a new deep copy of a :class:`ParseResults` object.
 
         Dictionary tokens retain their type and state, such as a
-        :class:`collections.defaultdict` default factory.
+        :class:`collections.defaultdict` default factory. Their shallow-copy
+        protocol must return independent storage when nested results are copied.
 
         .. doctest::
 
@@ -742,12 +743,20 @@ class ParseResults:
                 ret._toklist[i] = obj.deepcopy()
             elif isinstance(obj, (str, bytes)):
                 continue
+            elif isinstance(obj, dict):
+                ret._toklist[i] = copied_dict = _copy(obj)
+                for k, v in obj.items():
+                    if isinstance(v, ParseResults):
+                        if copied_dict is obj:
+                            raise TypeError(
+                                "dict token shallow copy must be independent"
+                            )
+                        # Replace values in copied dict storage without
+                        # invoking insertion-only subclass setters.
+                        dict.__setitem__(copied_dict, k, v.deepcopy())
             elif isinstance(obj, MutableMapping):
-                # dict copies have independent storage; other mapping wrappers
-                # may share their backing data after a shallow copy.
-                ret._toklist[i] = dest = (
-                    _copy(obj) if isinstance(obj, dict) else type(obj)()
-                )
+                # Mapping wrappers may share backing data after a shallow copy.
+                ret._toklist[i] = dest = type(obj)()
                 for k, v in obj.items():
                     dest[k] = v.deepcopy() if isinstance(v, ParseResults) else v
             elif isinstance(obj, Iterable):
