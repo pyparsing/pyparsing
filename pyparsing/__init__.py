@@ -135,8 +135,8 @@ class version_info(NamedTuple):
         return f"{__name__}.{type(self).__name__}({', '.join('{}={!r}'.format(*nv) for nv in zip(self._fields, self))})"
 
 
-__version_info__ = version_info(3, 3, 4, "final", 0)
-__version_time__ = "15 Dec 2026 07:54 UTC"
+__version_info__ = version_info(3, 3, 5, "final", 0)
+__version_time__ = "17 Dec 2026 05:32 UTC"
 __version__ = __version_info__.__version__
 __versionTime__ = __version_time__
 __author__ = "Paul McGuire <ptmcg.gm+pyparsing@gmail.com>"
