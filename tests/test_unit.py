@@ -5846,6 +5846,17 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
                 msg=f"Failed test, expected {expected}, got {result.as_list()}",
             )
 
+    def test_with_attribute_combines_tuple_and_keyword_filters(self):
+        for make_tags in (pp.make_html_tags, pp.make_xml_tags):
+            with self.subTest(make_tags=make_tags):
+                link, _ = make_tags("a")
+                link.add_parse_action(pp.with_attribute(("data-id", "123"), rel="next"))
+
+                self.assertTrue(link.matches('<a data-id="123" rel="next">'))
+                self.assertFalse(link.matches('<a data-id="123" rel="prev">'))
+                self.assertFalse(link.matches('<a data-id="123">'))
+                self.assertFalse(link.matches('<a data-id="456" rel="next">'))
+
     def testNestedExpressions(self):
         """
         This unit test checks nested_expr in these ways:

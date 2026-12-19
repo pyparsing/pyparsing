@@ -115,8 +115,9 @@ def with_attribute(*args: tuple[str, str], **attr_dict) -> ParseAction:
       name is also a Python reserved word, as in ``**{"class":"Customer", "align":"right"}``
     - a list of name-value tuples, as in ``(("ns1:class", "Customer"), ("ns2:align", "right"))``
 
-    For attribute names with a namespace prefix, you must use the second
-    form.  Attribute names are matched insensitive to upper/lower case.
+    Tuple and keyword arguments may be combined, as in
+    ``with_attribute(("data-id", "123"), rel="next")``.
+    All specified attributes must match.
 
     If just testing for ``class`` (with or without a namespace), use
     :class:`with_class`.
@@ -172,11 +173,7 @@ def with_attribute(*args: tuple[str, str], **attr_dict) -> ParseAction:
        1 4 0 1 0
        1,3 2,3 1,1
     """
-    attrs_list: list[tuple[str, str]] = []
-    if args:
-        attrs_list.extend(args)
-    else:
-        attrs_list.extend(attr_dict.items())
+    attrs_list = [*args, *attr_dict.items()]
 
     def pa(s: str, l: int, tokens: ParseResults) -> None:
         for attrName, attrValue in attrs_list:
