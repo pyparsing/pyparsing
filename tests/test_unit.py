@@ -9,6 +9,7 @@
 import collections
 import contextlib
 import datetime
+import itertools
 import random
 import re
 import shlex
@@ -9716,6 +9717,46 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
         self.assertParseAndCheckList(
             group[...], data, [["A", [100, 101, 102]], ["B", [200, 201]], ["C", [300]]]
         )
+
+    def testIndentedBlockNamedResults(self):
+        leaf = pp.Group(ppc.identifier + pp.one_of("> < =") + ppc.identifier)
+        data = "stem\n    a > b\n    b < c\n    c = d"
+        expected_leaves = [["a", ">", "b"], ["b", "<", "c"], ["c", "=", "d"]]
+        for grouped, list_all_matches in itertools.product((True, False), repeat=2):
+            with self.subTest(grouped=grouped, list_all_matches=list_all_matches):
+                leaves = pp.IndentedBlock(leaf, grouped=grouped).set_results_name(
+                    "leaves", list_all_matches=list_all_matches
+                )
+                result = (pp.Keyword("stem") + leaves).parse_string(
+                    data, parse_all=True
+                )
+                expected_list = [expected_leaves] if grouped else expected_leaves
+                expected_named = (
+                    [expected_leaves] if list_all_matches else expected_leaves
+                )
+                self.assertEqual(result.as_list(), ["stem", *expected_list])
+                self.assertEqual(result.as_dict(), {"leaves": expected_named})
+
+    def testUngroupedIndentedBlockKeepsAllNamedScalarTokens(self):
+        tokens = pp.IndentedBlock(ppc.integer, grouped=False)("values")
+        result = (pp.Keyword("stem") + tokens).parse_string(
+            "stem\n    1\n    2", parse_all=True
+        )
+        self.assertEqual(result.as_list(), ["stem", 1, 2])
+        self.assertEqual(result.as_dict(), {"values": [1, 2]})
+
+    def testNamedIndentedBlockCanReplaceTokensInParseAction(self):
+        replacements = ["first", "second"]
+        for return_type, expected in (
+            (list, ["first"]),
+            (pp.ParseResults, replacements),
+        ):
+            with self.subTest(return_type=return_type):
+                tokens = pp.IndentedBlock(pp.Group(ppc.integer))("values")
+                tokens.set_parse_action(lambda: return_type(replacements))
+                result = tokens.parse_string("    1\n    2", parse_all=True)
+                self.assertEqual(result.as_list(), replacements)
+                self.assertEqual(result.as_dict(), {"values": expected})
 
     def testIndentedBlockClass2(self):
         datas = [

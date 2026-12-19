@@ -5381,6 +5381,8 @@ class IndentedBlock(ParseElementEnhance):
         self, expr: ParserElement, *, recursive: bool = False, grouped: bool = True
     ) -> None:
         super().__init__(expr, savelist=True)
+        # Ungrouped blocks still return every line as part of their named result.
+        self.saveAsList = self.saveAsList or not grouped
         # if recursive:
         #     raise NotImplementedError("IndentedBlock with recursive is not implemented")
         self._recursive = recursive
@@ -5414,13 +5416,11 @@ class IndentedBlock(ParseElementEnhance):
 
         trailing_undent = self._Indent(self.parent_anchor) | StringEnd()
 
-        if self._grouped:
-            wrapper = Group
-        else:
-            wrapper = lambda expr: expr  # type: ignore[misc, assignment]
-        return (wrapper(block) + Optional(trailing_undent)).parseImpl(
+        end_loc, tokens = (block + Optional(trailing_undent)).parseImpl(
             instring, anchor_loc, do_actions
         )
+        # Like Group, return the block as one token when grouping is requested.
+        return end_loc, [tokens] if self._grouped else tokens
 
 
 class AtStringStart(ParseElementEnhance):
