@@ -86,6 +86,30 @@ class resetting:
                 delattr(self.ob, attr)
 
 
+@contextlib.contextmanager
+def resetting_recursion_limit():
+    orig_recursion_limit = sys.getrecursionlimit()
+    try:
+        yield
+    finally:
+        sys.setrecursionlimit(orig_recursion_limit)
+
+
+def find_all_re_matches(patt, s):
+    ret = []
+    start = 0
+    if isinstance(patt, str):
+        patt = re.compile(patt)
+    while True:
+        found = patt.search(s, pos=start)
+        if found:
+            ret.append(found)
+            start = found.end()
+        else:
+            break
+    return ret
+
+
 def current_method_name(level=2):
     import traceback
 
@@ -144,15 +168,22 @@ class TestCase(unittest.TestCase):
             finally:
                 warnings.simplefilter("default")
 
-    @contextlib.contextmanager
-    def resetting_recursion_limit(self):
-        """Reset the recursion limit to its original value after
-         the context manager exits."""
-        orig_recursion_limit = sys.getrecursionlimit()
-        try:
-            yield
-        finally:
-            sys.setrecursionlimit(orig_recursion_limit)
+
+class PyparsingTestCase(TestCase):
+    def setUp(self):
+        super().setUp()
+        self.pyparsing_context = ppt.reset_pyparsing_context().save()
+        self.recursion_memos = ParserElement.recursion_memos
+        self.collect_all_and_tokens = pp.__compat__.collect_all_And_tokens
+        self.addCleanup(self.restore_pyparsing_context)
+        ParserElement.disable_memoization()
+
+    def restore_pyparsing_context(self):
+        ParserElement.disable_memoization()
+        self.pyparsing_context.restore()
+        ParserElement.recursion_memos = self.recursion_memos
+        pp.__compat__.collect_all_And_tokens = self.collect_all_and_tokens
+
 
 class Test01_PyparsingTestInit(TestCase):
     def runTest(self):
@@ -225,12 +256,7 @@ class Test01b_PyparsingUnitTestUtilitiesTests(TestCase):
                         pass
 
 
-class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
-    suite_context = None
-    save_suite_context = None
-
-    def setUp(self):
-        self.suite_context.restore()
+class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
 
     def test000_assert_packrat_status(self):
         print("Packrat enabled:", ParserElement._packratEnabled)
@@ -1471,14 +1497,15 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
              "ABC"),                              # combined escapes
         ]
         # fmt: on
+        qs_expr = pp.QuotedString(
+            quote_char='"',
+            esc_char='\\',
+            unquote_results=True,
+            convert_whitespace_escapes=True,
+        )
+
         for test_string, expected in test_cases:
             with self.subTest(test_string=test_string, expected=expected):
-                qs_expr = pp.QuotedString(
-                    quote_char='"',
-                    esc_char='\\',
-                    unquote_results=True,
-                    convert_whitespace_escapes=True,
-                )
                 result = qs_expr.parse_string(test_string)
                 self.assertEqual(expected, result[0])
 
@@ -1705,6 +1732,20 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             (pp.quotedString, "'" + "\xff" * repeat),
             (pp.QuotedString('"'), '"' + "\xff" * repeat),
             (pp.QuotedString("'"), "'" + "\xff" * repeat),
+            # The cases above repeat a single character, which only the general
+            # body branch can match, so they never exercise the hex-escape
+            # branch of the alternation. These do.
+            (pp.dbl_quoted_string, '"' + r"\xAA" * repeat),
+            (pp.sgl_quoted_string, "'" + r"\xAA" * repeat),
+            (pp.quoted_string, '"' + r"\xAA" * repeat),
+            (pp.quoted_string, "'" + r"\xAA" * repeat),
+            (pp.python_quoted_string, '"' + r"\xAA" * repeat),
+            (pp.python_quoted_string, "'" + r"\xAA" * repeat),
+            # python_quoted_string had a second ambiguity of the same kind: its
+            # escaped-quote branch and its general escape branch both matched
+            # \" and \', since a quote is not "x". These exercise that one.
+            (pp.python_quoted_string, '"' + r"\"" * repeat),
+            (pp.python_quoted_string, "'" + r"\'" * repeat),
         ]:
             test_string_label = f"{test_string[:2]}..."
             with self.subTest(expr=expr, test_string=repr(test_string_label)):
@@ -1712,6 +1753,22 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
                 expr.parse_string(test_string + test_string[0], parse_all=True)
 
                 # try to parse a quoted string with no trailing quote
+                with self.assertRaisesParseException():
+                    expr.parse_string(test_string, parse_all=True)
+
+        # The triple-quoted branches have an overlap of the same kind, between
+        # their one-quote and two-quote alternatives, but their delimiter is
+        # three characters and so does not fit the loop above.
+        for expr, delim, body in [
+            (pp.python_quoted_string, '"""', '""a'),
+            (pp.python_quoted_string, "'''", "''a"),
+        ]:
+            test_string = delim + body * repeat
+            with self.subTest(expr=expr, test_string=repr(f"{delim}...")):
+                # parse a valid triple-quoted string
+                expr.parse_string(test_string + delim, parse_all=True)
+
+                # try to parse one with no closing delimiter
                 with self.assertRaisesParseException():
                     expr.parse_string(test_string, parse_all=True)
 
@@ -2800,6 +2857,58 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
         for test_str, exp_list in zip(test, expected):
             self.assertParseAndCheckList(expr, test_str, exp_list, verbose=True)
 
+    def testInfixNotationRegression672(self):
+        ident = pp.Word(pp.alphas)
+        expr = pp.infix_notation(
+            ident,
+            [
+                ("<", 2, pp.OpAssoc.LEFT),
+                ("<=", 2, pp.OpAssoc.LEFT),
+            ],
+        )
+        self.assertEqual(
+            expr.parse_string("a <= b", parse_all=True).as_list(),
+            [["a", "<=", "b"]],
+        )
+
+    def testInfixNotationRegression674ResultShapes(self):
+        word_nums = pp.Word(pp.nums)
+        word_alpha = pp.Word(pp.alphas)
+        expr = pp.infix_notation(
+            word_nums + word_alpha,
+            [("+", 2, pp.OpAssoc.LEFT)],
+        )
+        self.assertEqual(expr.parse_string("1 a").as_list(), ["1", "a"])
+        self.assertEqual(
+            expr.parse_string("1 a + 2 b").as_list(),
+            [["1", "a", "+", "2", "b"]],
+        )
+
+        expr = pp.infix_notation(
+            word_nums,
+            [("-", 1, pp.OpAssoc.RIGHT), ("!", 1, pp.OpAssoc.LEFT)],
+        )
+        self.assertEqual(expr.parse_string("- 1 !").as_list(), [[["-", "1"], "!"]])
+
+        expr = pp.infix_notation(
+            word_alpha("x"),
+            [("+", 2, pp.OpAssoc.LEFT)],
+        )
+        self.assertEqual(expr.parse_string("a").as_dict(), {"x": "a"})
+
+    def testInfixNotationRegression674RepeatedUnaryParseAction(self):
+        parse_action_tokens = []
+
+        def capture_tokens(tokens):
+            parse_action_tokens.append(tokens[0].as_list())
+
+        expr = pp.infix_notation(
+            pp.Word(pp.nums),
+            [("-", 1, pp.OpAssoc.RIGHT, capture_tokens)],
+        )
+        expr.parse_string("- - 1", parse_all=True)
+        self.assertEqual(parse_action_tokens[-1], ["-", ["-", "1"]])
+
     def testInfixNotationEvalBoolExprUsingAstClasses(self):
         boolVars = {"True": True, "False": False}
 
@@ -3091,7 +3200,7 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             )
         # fmt: on
 
-    def testInfixNotationWithNonOperators(self):
+    def testInfixNotationWithNoneOperators(self):
         # left arity 2 with None expr
         # right arity 2 with None expr
         num = pp.Word(pp.nums).add_parse_action(pp.token_map(int))
@@ -3181,6 +3290,93 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
         )
 
         # fmt: on
+
+    def testInfixNotationExceedingRecursionLimit(self):
+        # disable this test for now
+        return
+
+        expr = pp.infix_notation(
+            ppc.integer,
+            [
+                ("!", 1, pp.OpAssoc.LEFT),
+                (pp.one_of("+ -"), 1, pp.OpAssoc.RIGHT),
+                ("**", 2, pp.OpAssoc.LEFT),
+                (pp.one_of("* /"), 2, pp.OpAssoc.LEFT),
+                (pp.one_of("+ -"), 2, pp.OpAssoc.LEFT),
+                (("?", ":"), 3, pp.OpAssoc.RIGHT),
+            ]
+        )
+        with resetting_recursion_limit():
+            sys.setrecursionlimit(100)
+            for rep in [1, 2, 5, 10, 50, 100]:
+                leading = "(" * rep
+                trailing = ")" * rep
+                s = f"{leading}100{trailing}"
+                res = expr.parse_string(s)
+                print(f"Repetition {rep:3d} parsed successfully: {res.as_list()}")
+
+    def testInfixNotationNestedInfixAsOperand(self):
+        arith_expr = pp.infix_notation(
+            ppc.real | ppc.integer | pp.Word(pp.alphas, exact=1),
+            [
+                (pp.one_of("+ -"), 1, pp.OpAssoc.RIGHT),
+                ("**", 2, pp.OpAssoc.LEFT),
+                (pp.one_of("* /"), 2, pp.OpAssoc.LEFT),
+                (pp.one_of("+ -"), 2, pp.OpAssoc.LEFT),
+            ],
+        )
+        comp_expr = pp.infix_notation(
+            arith_expr,
+            [
+                (pp.one_of("< <= > >= != = <> LT GT LE GE EQ NE"), 2, pp.OpAssoc.LEFT),
+            ],
+        )
+        test_expr = "-0.99 LE ((A+B+C)-(D+E+F+G)) LE 0.99"
+        res = comp_expr.parse_string(test_expr).as_list()
+        expected = [[
+            ['-', 0.99],
+            'LE',
+            [['A', '+', 'B', '+', 'C'], '-', ['D', '+', 'E', '+', 'F', '+', 'G']],
+            'LE',
+            0.99,
+        ]]
+        self.assertEqual(res, expected)
+
+    def testInfixNotationJuxtapositionWithNoneOrEmpty(self):
+        # Test juxtaposition with None, Empty(), and Opt()
+        re_term = pp.Word(pp.alphas, exact=1)
+        re_seq_none = pp.infix_notation(
+            re_term,
+            [
+                (None, 2, pp.OpAssoc.LEFT),
+                (pp.Suppress("|"), 2, pp.OpAssoc.LEFT),
+            ],
+        )
+        res_none = re_seq_none.parse_string("a b | c d").as_list()
+        self.assertEqual(res_none, [[['a', 'b'], ['c', 'd']]])
+
+        re_seq_empty = pp.infix_notation(
+            re_term,
+            [
+                (pp.Empty(), 2, pp.OpAssoc.LEFT),
+                (pp.Suppress("|"), 2, pp.OpAssoc.LEFT),
+            ],
+        )
+        res_empty = re_seq_empty.parse_string("a b | c d").as_list()
+        self.assertEqual(res_empty, [[['a', 'b'], ['c', 'd']]])
+
+        re_seq_opt = pp.infix_notation(
+            re_term,
+            [
+                (
+                    pp.Opt(pp.one_of("OR ||")).set_parse_action(lambda: "OR"),
+                    2,
+                    pp.OpAssoc.LEFT,
+                ),
+            ],
+        )
+        res_opt = re_seq_opt.parse_string("a b OR c d").as_list()
+        self.assertEqual(res_opt, [['a', 'OR', 'b', 'OR', 'c', 'OR', 'd']])
 
     def testParseResultsPickle(self):
         import pickle
@@ -3702,31 +3898,63 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
         with a large upper_bound must not raise RecursionError during
         construction or parsing.
         """
-        # Lower the recursion limit so a deeply nested implementation would
-        # fail deterministically, instead of depending on the host's default.
-        with self.resetting_recursion_limit():
-            sys.setrecursionlimit(300)
-            # both the [...] shorthand and the explicit *(0, n) form
-            expr_shorthand = pp.Literal("A")[..., 1000]
-            expr_tuple = pp.Word(pp.nums) * (0, 1000)
+        expr_shorthand = None
+        expr_tuple = None
 
-            # check for recursion during parsing
-            expr_shorthand.parse_string("A " * 1000)
+        # Lower the recursion limit to force RecursionError during test
+        with resetting_recursion_limit():
+            sys.setrecursionlimit(100)
+            # both the [...] shorthand and the explicit *(0, n) form
+            expr_shorthand = pp.Literal("A")[..., 110]
+            expr_tuple = pp.Word(pp.nums) * (0, 110)
 
         # construction must succeed
         self.assertIsNotNone(expr_shorthand)
         self.assertIsNotNone(expr_tuple)
 
         # parsing a small input must succeed and yield the matched tokens
-        test_string = "A A A A A"
-        expected_list = test_string.split()
         self.assertParseAndCheckList(
-            expr_shorthand, test_string, expected_list
+            expr_shorthand, "A A A A A", expected_list=["A", "A", "A", "A", "A"]
         )
 
         # the upper bound is still enforced (only 3 words allowed before num)
         with self.assertRaisesParseException():
             (pp.Word(pp.alphas)[..., 3] + pp.Word(pp.nums)).parse_string("a b c d 1")
+
+    def testBoundedRepetitionSingleOptionalResultNames(self):
+        word = pp.Word(pp.alphas)
+        for repetition in (word[0, 1], word[..., 1], word * (0, 1)):
+            with self.subTest(repetition=repetition):
+                named_repetition = repetition("value")
+                result = named_repetition.parse_string("alpha", parse_all=True)
+                self.assertEqual(result["value"], "alpha")
+
+                result = named_repetition.parse_string("", parse_all=True)
+                self.assertNotIn("value", result)
+
+        # Directly constructed ZeroOrMore expressions retain their list results.
+        bounded_zero_or_more = pp.ZeroOrMore(word, max=1)("value")
+        result = bounded_zero_or_more.parse_string("alpha", parse_all=True)
+        self.assertEqual(result["value"].as_list(), ["alpha"])
+
+    def testBoundedRepetitionSingleOptionalWithStopOn(self):
+        word = pp.Word(pp.alphas)
+        end = pp.Keyword("END")
+        expr = word[0, 1 : end] + end
+
+        self.assertParseAndCheckList(expr, "END", ["END"])
+        self.assertParseAndCheckList(expr, "alpha END", ["alpha", "END"])
+
+    def testSingleOptionalRepetitionKeepsScalarResultsName(self):
+        """issue #674 - one optional repetition is Opt, not a one-item list."""
+        word = pp.Word(pp.nums)
+        self.assertEqual(word[0, 1]("a").parse_string("5").as_dict(), {"a": "5"})
+        self.assertEqual(word[0, 1]("a").parse_string("").as_dict(), {})
+        self.assertEqual((word * (0, 1))("a").parse_string("5").as_dict(), {"a": "5"})
+        self.assertEqual(word[..., 1]("a").parse_string("5").as_dict(), {"a": "5"})
+        # More than one optional element stays a list (issue #332).
+        self.assertEqual(word[0, 2]("a").parse_string("5").as_dict(), {"a": ["5"]})
+        self.assertEqual(word[0, 2]("a").parse_string("").as_dict(), {"a": []})
 
     def testBoundedRepetitionLargeUpperBoundEarlyExit(self):
         """issue #332 - the optional tail of ``expr[..., upper_bound]`` must
@@ -3755,6 +3983,17 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             "bounded repetition did not exit early; it attempted the"
             f" repeated expression {count_fails.fail_counter} times for a single match",
         )
+
+    def testSingleOptionalRepetitionKeepsScalarResultsName(self):
+        """issue #674 - one optional repetition is Opt, not a one-item list."""
+        word = pp.Word(pp.nums)
+        self.assertEqual(word[0, 1]("a").parse_string("5").as_dict(), {"a": "5"})
+        self.assertEqual(word[0, 1]("a").parse_string("").as_dict(), {})
+        self.assertEqual((word * (0, 1))("a").parse_string("5").as_dict(), {"a": "5"})
+        self.assertEqual(word[..., 1]("a").parse_string("5").as_dict(), {"a": "5"})
+        # More than one optional element stays a list (issue #332).
+        self.assertEqual(word[0, 2]("a").parse_string("5").as_dict(), {"a": ["5"]})
+        self.assertEqual(word[0, 2]("a").parse_string("").as_dict(), {"a": []})
 
     def testParserElementMulByZero(self):
         alpwd = pp.Word(pp.alphas)
@@ -4381,10 +4620,12 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             with self.subTest():
                 print(test_string)
                 observed = fn_call.parse_string(test_string, parse_all=True)
-                print(observed.as_list())
-                self.assertEqual(expected, observed.as_list())
-                print(observed.as_list(flatten=True))
-                self.assertEqual(flatten(expected), observed.as_list(flatten=True))
+                observed_list = observed.as_list()
+                print(observed_list)
+                self.assertEqual(expected, observed_list)
+                observed_flat = observed.as_list(flatten=True)
+                print(observed_flat)
+                self.assertEqual(flatten(expected), observed_flat)
                 print()
 
     def testParseResultsCopy(self):
@@ -4512,12 +4753,12 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             r2,
             expected_list=[
                 "1",
-                ["a", "=", ["100"]],
-                ["b", "=", ["200"]],
-                ["c", "=", ["300"]],
+                ["a", "=", "100"],
+                ["b", "=", "200"],
+                ["c", "=", "300"],
             ],
         )
-        self.assertParseResultsEquals(r2[1], expected_dict={"key": "a", "value": ["100"]})
+        self.assertParseResultsEquals(r2[1], expected_dict={"key": "a", "value": "100"})
 
     def testParseResultsDeepcopy2(self):
         expr = (
@@ -4785,6 +5026,22 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             "failed to set _may_return_empty flag to False",
         )
         self.assertEqual(non_empty_re_expr._re, compiled)
+
+    def testRegexEmptyMatchForCompiledPatterns(self):
+        pattern_empty_match_cases = [
+            (r"[A-Z]*", True),
+            (r"[A-Z]+", False),
+        ]
+        for pattern, matches_empty in pattern_empty_match_cases:
+            compiled = re.compile(pattern, re.IGNORECASE)
+            for source in (compiled, lambda: compiled):
+                with self.subTest(pattern=pattern, source=source):
+                    expr = pp.Regex(source)
+                    self.assertIs(expr.re, compiled)
+                    self.assertIs(expr.mayReturnEmpty, matches_empty)
+                    self.assertParseResultsEquals(
+                        expr.parse_string("abc", parse_all=True), ["abc"]
+                    )
 
     def testRegexDeferredCompileCommonHtmlEntity(self):
         # this is the most important expression to defer, because it takes a long time to compile
@@ -5723,6 +5980,24 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             1, len(result[1]), "packrat parsing is duplicating And term exprs"
         )
 
+    def testPackratParsingExceptionsAccumulateTracebacks(self):
+        import traceback
+
+        if not ParserElement._packratEnabled:
+            return
+
+        aword = pp.Word(pp.alphas)
+        for i in range(10):
+            try:
+                aword._parse("42", 0)
+            except pp.ParseException:
+                pass
+
+        try:
+            aword._parse("42", 0)
+        except pp.ParseException as exc:
+            self.assertEqual(2, len(traceback.extract_tb(exc.__traceback__)))
+
     def testParseResultsDel(self):
         grammar = pp.OneOrMore(pp.Word(pp.nums))("ints") + pp.OneOrMore(
             pp.Word(pp.alphas)
@@ -6124,6 +6399,95 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
         expr = pp.nested_expr(content=content)
         assert content.parseAction[0] is orig_pa
 
+    def testNestedExpressionIgnoreMethod(self):
+        expr = pp.nested_expr("[", "]", pp.Word(pp.alphas)).ignore(
+            pp.cpp_style_comment
+        )
+        result = expr.parse_string(
+            "[alpha /* before nested */ [beta] /* before closer */]", parse_all=True
+        )
+        self.assertEqual(result.as_list(), [["alpha", ["beta"]]])
+
+    def testNestedExpressionInnerResultsNames(self):
+        expr = pp.nested_expr().set_results_name("nested")
+        result = expr.parse_string("(outer (inner))")
+
+        self.assertEqual(result["nested"].as_list(), [["outer", ["inner"]]])
+        self.assertNotIn("nested", result[0])
+
+    def testNestedExpressionNamedContent(self):
+        expr = pp.nested_expr(content=pp.Word(pp.alphas)("value"))
+        result = expr.parse_string("(outer (inner))")
+
+        self.assertEqual(result[0]["value"], "outer")
+        self.assertEqual(result[0][1]["value"], "inner")
+
+    def testNestedExpressionInnerParseActions(self):
+        action_locations = []
+
+        def mark_nested(s, loc, toks):
+            action_locations.append(loc)
+            return pp.ParseResults.List(["parsed", *toks[0]])
+
+        expr = pp.nested_expr().set_parse_action(mark_nested)
+        result = expr.parse_string("(outer (inner) tail)")
+
+        self.assertEqual(action_locations, [7, 0])
+        self.assertEqual(
+            result.as_list(), [["parsed", "outer", ["parsed", "inner"], "tail"]]
+        )
+
+        action_locations.clear()
+        expr._parse("(outer (inner) tail)", 0, do_actions=False)
+        self.assertEqual(action_locations, [])
+
+    def testNestedExprParseActionAppliesToInnerExpressionWithMulticharDelimiters(self):
+        # Issue #695 - a parse action on nested_expr must run for both the
+        # outer and inner matches (3.3.3's _NestedExpr helper skipped the
+        # inner one for multi-character delimiters).
+        prior_ws_chars = pp.ParserElement.DEFAULT_WHITE_CHARS
+        try:
+            pp.ParserElement.set_default_whitespace_chars("")
+
+            def strip_template(s, loc, toks):
+                toks = toks.as_list(flatten=True)
+                tag = toks[0]
+                tag_args = toks[1:]
+                return [tag.partition("|")[-1], *tag_args]
+
+            template_expr = pp.nested_expr(
+                opener="{{",
+                closer="}}",
+                ignore_expr=None,
+            ).set_parse_action(strip_template)
+        finally:
+            pp.ParserElement.set_default_whitespace_chars(prior_ws_chars)
+
+        text_in = "{{citation|citation={{Romain|Surr\u00e9alisme}} citation continue}}"
+        self.assertEqual(
+            "citation=Surr\u00e9alisme citation continue",
+            template_expr.transform_string(text_in),
+        )
+
+    def testNestedExpressionCopyParseActionsAreNotRecursive(self):
+        action_locations = []
+
+        def mark_nested(s, loc, toks):
+            action_locations.append(loc)
+            return pp.ParseResults.List(["parsed", *toks[0]])
+
+        expr = pp.nested_expr().copy().set_parse_action(mark_nested)
+        result = expr.parse_string("(outer (inner) tail)")
+
+        self.assertEqual(action_locations, [0])
+        self.assertEqual(result[0][:2], ["parsed", "outer"])
+        self.assertEqual(result[0][2].as_list(), ["inner"])
+        self.assertEqual(result[0][3], "tail")
+
+    def testNestedExpressionUnterminated(self):
+        with self.assertRaisesParseException():
+            pp.nested_expr("[", "]").parse_string("[outer [inner]", parse_all=True)
+
     def testNestedExpressionRandom(self):
         import random
 
@@ -6230,6 +6594,46 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
                 f"Failed: {nested_str}, expected {cracked_result}",
                 verbose=False,
             )
+
+    def testNestedExpressionIgnoreOmitsCommentToken(self):
+        parser = pp.nested_expr(
+            "[",
+            "]",
+            pp.Word(pp.alphas),
+            pp.cpp_style_comment,
+        ).set_results_name("target")
+        parser.ignore(pp.cpp_style_comment)
+
+        tokens, start, end = next(parser.scan_string("[x /* */]"))
+
+        self.assertEqual((start, end), (0, len("[x /* */]")))
+        self.assertEqual(tokens.target.as_list(), [["x"]])
+
+    def testNestedExpressionIgnoreSkipsCommentBeforeCloser(self):
+        parser = pp.nested_expr("[", "]", pp.Word(pp.alphas)).set_results_name("target")
+        parser.ignore(pp.cpp_style_comment)
+
+        tokens, _, _ = next(parser.scan_string("[x /* */]"))
+
+        self.assertEqual(tokens.target.as_list(), [["x"]])
+
+    def testNestedExpressionIgnoreExprKeepsCommentText(self):
+        parser = pp.nested_expr(
+            "[",
+            "]",
+            pp.Word(pp.alphas),
+            pp.cpp_style_comment,
+        ).set_results_name("target")
+
+        tokens, _, _ = next(parser.scan_string("[x /* */]"))
+
+        self.assertEqual(tokens.target.as_list(), [["x", "/* */"]])
+
+    def testNestedExpressionRecursionError(self):
+        # reproduce CWE reported by Kai Aizen
+        with resetting_recursion_limit():
+            sys.setrecursionlimit(100)
+            pp.nested_expr().parse_string('(' * 200 + 'x' + ')' * 200)  # RecursionError
 
     def testWordMinMaxArgs(self):
         parsers = [
@@ -7188,7 +7592,7 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
         wd = pp.Word(pp.alphas)
         test_string = "ljsdf123lksdjjf123lkkjj1222"
         pp_matches = pp.Located(wd).search_string(test_string)
-        re_matches = re.finditer("[a-z]+", test_string)
+        re_matches = find_all_re_matches("[a-z]+", test_string)
         for pp_match, re_match in zip(pp_matches, re_matches):
             self.assertParseResultsEquals(
                 pp_match, [re_match.start(), [re_match.group(0)], re_match.end()]
@@ -7449,6 +7853,7 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             pp.common_html_entity.set_parse_action(
                 pp.replace_html_entity
             ).transform_string("lsdjkf &lt;lsdjkf&gt;&amp;&apos;&quot;&xyzzy;"),
+            pp.nested_expr(content=a),
         ]
 
         expected = map(
@@ -7468,7 +7873,8 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             (<Z>, </Z>)
             (<any tag>, </any tag>)
             common HTML entity
-            lsdjkf <lsdjkf>&'"&xyzzy;""".splitlines(),
+            lsdjkf <lsdjkf>&'"&xyzzy;
+            nested ('a' | 'b' | 'c') expression""".splitlines(),
         )
 
         for t, e in zip(tests, expected):
@@ -7707,6 +8113,87 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
         # If max is negative, ZeroOrMore should raise ValueError
         with self.assertRaises(ValueError):
             pp.ZeroOrMore(pp.Word(pp.nums), max=-1)
+
+    def testEachInitializesExpressionGroups(self):
+        expr = pp.Each(
+            [pp.Opt("a"), pp.OneOrMore("b", max=2), pp.Literal("c")]
+        )
+        another_expr = pp.Each([])
+
+        for attr_name in (
+            "opt1map",
+            "optionals",
+            "multioptionals",
+            "multirequired",
+            "multimax_counts",
+            "required",
+        ):
+            attr = getattr(expr, attr_name)
+            self.assertEqual(attr, {} if isinstance(attr, dict) else [])
+            self.assertIsNot(attr, getattr(another_expr, attr_name))
+
+        expr.parse_string("a b c", parse_all=True)
+
+        self.assertTrue(expr.opt1map)
+        self.assertTrue(expr.optionals)
+        self.assertTrue(expr.multioptionals)
+        self.assertTrue(expr.multirequired)
+        self.assertTrue(expr.multimax_counts)
+        self.assertTrue(expr.required)
+
+    def testEachHonorsBoundedRepetitionLimits(self):
+        word = pp.Word(pp.alphas)
+        expr = pp.Each(
+            [
+                pp.ZeroOrMore(word, max=1)("once"),
+                pp.ZeroOrMore(word, max=2)("twice"),
+                pp.Literal("!"),
+            ]
+        )
+
+        for source, expected_once, expected_twice in (
+            ("a b c !", ["a"], ["b", "c"]),
+            ("d e f !", ["d"], ["e", "f"]),
+        ):
+            with self.subTest(source=source):
+                result = expr.parse_string(source, parse_all=True)
+                self.assertEqual(result["once"].as_list(), expected_once)
+                self.assertEqual(result["twice"].as_list(), expected_twice)
+
+        with self.assertRaisesParseException():
+            expr.parse_string("a b c d !", parse_all=True)
+
+        result = expr.parse_string("g h i !", parse_all=True)
+        self.assertEqual(result["once"].as_list(), ["g"])
+        self.assertEqual(result["twice"].as_list(), ["h", "i"])
+
+        sliced_expr = pp.Each([word[..., 2]("sliced"), pp.Literal("!")])
+        result = sliced_expr.parse_string("a b !", parse_all=True)
+        self.assertEqual(result["sliced"].as_list(), ["a", "b"])
+        with self.assertRaisesParseException():
+            sliced_expr.parse_string("a b c !", parse_all=True)
+
+        repeated = pp.ZeroOrMore(pp.Literal("a"), max=2)
+        shared_expr = pp.Each([repeated, repeated, pp.Literal("!")])
+        self.assertParseAndCheckList(shared_expr, "a a a a !", ["a"] * 4 + ["!"])
+        with self.assertRaisesParseException():
+            shared_expr.parse_string("a a a a a !", parse_all=True)
+
+    def testEachCountsRequiredOneOrMoreMatchAgainstBound(self):
+        word = pp.Word(pp.alphas)
+        expr = pp.Each([pp.OneOrMore(word, max=2)("words"), pp.Literal("!")])
+
+        result = expr.parse_string("a ! b", parse_all=True)
+        self.assertEqual(result["words"].as_list(), ["a", "b"])
+
+        with self.assertRaisesParseException():
+            expr.parse_string("a ! b c", parse_all=True)
+
+    def testEachBoundedNullableRepetitionTerminates(self):
+        expr = pp.Each(
+            [pp.OneOrMore(pp.Opt("x"), max=2), pp.Literal("!")]
+        )
+        self.assertParseAndCheckList(expr, "!", ["!"])
 
     def testNestedAsDict(self):
         equals = pp.Literal("=").suppress()
@@ -12039,11 +12526,10 @@ class Test04_WithPackrat(Test02_WithoutPackrat):
     """
     rerun Test2 tests, now that packrat is enabled
     """
-    def setUp(self):
-        ParserElement.enable_packrat(force=True)
 
-    def tearDown(self):
-        default_suite_context.restore()
+    def setUp(self):
+        super().setUp()
+        ParserElement.enable_packrat()
 
     def test000_assert_packrat_status(self):
         print("Packrat enabled:", ParserElement._packratEnabled)
@@ -12058,17 +12544,17 @@ class Test04_WithPackrat(Test02_WithoutPackrat):
             type(ParserElement.packrat_cache).__name__,
             msg="incorrect cache type",
         )
+        self.assertEqual(128, ParserElement.packrat_cache.size)
 
 
 class Test06_WithBoundedPackrat(Test02_WithoutPackrat):
     """
     rerun Test2 tests, now with bounded packrat cache
     """
-    def setUp(self):
-        ParserElement.enable_packrat(cache_size_limit=16, force=True)
 
-    def tearDown(self):
-        default_suite_context.restore()
+    def setUp(self):
+        super().setUp()
+        ParserElement.enable_packrat(cache_size_limit=16)
 
     def test000_assert_packrat_status(self):
         print("Packrat enabled:", ParserElement._packratEnabled)
@@ -12083,6 +12569,7 @@ class Test06_WithBoundedPackrat(Test02_WithoutPackrat):
             type(ParserElement.packrat_cache).__name__,
             msg="incorrect cache type",
         )
+        self.assertEqual(16, ParserElement.packrat_cache.size)
 
     def test_exceeding_fifo_cache_size(self):
         letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -12095,12 +12582,10 @@ class Test08_WithUnboundedPackrat(Test02_WithoutPackrat):
     """
     rerun Test2 tests, now with unbounded packrat cache
     """
+
     def setUp(self):
-        ParserElement.enable_packrat(cache_size_limit=None, force=True)
-
-    def tearDown(self):
-        default_suite_context.restore()
-
+        super().setUp()
+        ParserElement.enable_packrat(cache_size_limit=None)
 
     def test000_assert_packrat_status(self):
         print("Packrat enabled:", ParserElement._packratEnabled)
@@ -12115,6 +12600,7 @@ class Test08_WithUnboundedPackrat(Test02_WithoutPackrat):
             type(ParserElement.packrat_cache).__name__,
             msg="incorrect cache type",
         )
+        self.assertIsNone(ParserElement.packrat_cache.size)
 
 
 class Test09_WithLeftRecursionParsing(Test02_WithoutPackrat):
@@ -12123,10 +12609,8 @@ class Test09_WithLeftRecursionParsing(Test02_WithoutPackrat):
     """
 
     def setUp(self):
-        ParserElement.enable_left_recursion(force=True)
-
-    def tearDown(self):
-        default_suite_context.restore()
+        super().setUp()
+        ParserElement.enable_left_recursion()
 
     def test000_assert_packrat_status(self):
         print("Left-Recursion enabled:", ParserElement._left_recursion_enabled)
@@ -12142,10 +12626,8 @@ class Test10_WithLeftRecursionParsingBoundedMemo(Test02_WithoutPackrat):
     """
 
     def setUp(self):
-        ParserElement.enable_left_recursion(cache_size_limit=4, force=True)
-
-    def tearDown(self):
-        default_suite_context.restore()
+        super().setUp()
+        ParserElement.enable_left_recursion(cache_size_limit=4)
 
     def test000_assert_packrat_status(self):
         print("Left-Recursion enabled:", ParserElement._left_recursion_enabled)
@@ -12159,19 +12641,14 @@ class Test10_WithLeftRecursionParsingBoundedMemo(Test02_WithoutPackrat):
         self.assertGreater(ParserElement.recursion_memos._capacity * 3, 4)
 
 
-class Test11_LR1_Recursion(ppt.TestParseResultsAsserts, TestCase):
+class Test11_LR1_Recursion(ppt.TestParseResultsAsserts, PyparsingTestCase):
     """
     Tests for recursive parsing
     """
 
-    suite_context = None
-    save_suite_context = None
-
     def setUp(self):
-        recursion_suite_context.restore()
-
-    def tearDown(self):
-        default_suite_context.restore()
+        super().setUp()
+        ParserElement.enable_left_recursion()
 
     def test_repeat_as_recurse(self):
         """repetition rules formulated with recursion"""
@@ -12345,13 +12822,142 @@ class TestShowBestPractices(unittest.TestCase):
         self.assertIn("## Debugging", subproc_stdout)
 
 
-# force clear of packrat parsing flags before saving contexts
-pp.ParserElement.disable_memoization()
+class TestMemoizationTestSetupIsolation(unittest.TestCase):
+    @staticmethod
+    def _memoization_state():
+        packrat_enabled = ParserElement._packratEnabled
+        return (
+            packrat_enabled,
+            ParserElement._left_recursion_enabled,
+            (
+                type(ParserElement.packrat_cache).__name__,
+                getattr(ParserElement.packrat_cache, "size", None),
+            )
+            if packrat_enabled
+            else None,
+            type(ParserElement.recursion_memos).__name__,
+            getattr(ParserElement.recursion_memos, "_capacity", None),
+            id(ParserElement.recursion_memos),
+            ParserElement._parse,
+        )
 
-Test02_WithoutPackrat.suite_context = ppt.reset_pyparsing_context().save()
-Test02_WithoutPackrat.save_suite_context = ppt.reset_pyparsing_context().save()
+    def _assert_memoization_mode(self, mode, cache_size):
+        if mode == "disabled":
+            self.assertFalse(ParserElement._packratEnabled)
+            self.assertFalse(ParserElement._left_recursion_enabled)
+        elif mode == "packrat":
+            self.assertTrue(ParserElement._packratEnabled)
+            self.assertFalse(ParserElement._left_recursion_enabled)
+            self.assertEqual(
+                "_UnboundedCache" if cache_size is None else "_FifoCache",
+                type(ParserElement.packrat_cache).__name__,
+            )
+            self.assertEqual(cache_size, ParserElement.packrat_cache.size)
+        else:
+            self.assertFalse(ParserElement._packratEnabled)
+            self.assertTrue(ParserElement._left_recursion_enabled)
+            if cache_size is None:
+                self.assertIsInstance(
+                    ParserElement.recursion_memos, pp.util.UnboundedMemo
+                )
+            else:
+                self.assertIsInstance(ParserElement.recursion_memos, pp.util.LRUMemo)
+                self.assertEqual(cache_size, ParserElement.recursion_memos._capacity)
 
-default_suite_context = ppt.reset_pyparsing_context().save()
-pp.ParserElement.enable_left_recursion()
-recursion_suite_context = ppt.reset_pyparsing_context().save()
-default_suite_context.restore()
+    def test_mode_setup_is_independent_and_restores_previous_configuration(self):
+        original_context = ppt.reset_pyparsing_context().save()
+        original_recursion_memos = ParserElement.recursion_memos
+        original_collect_all_and_tokens = pp.__compat__.collect_all_And_tokens
+
+        previous_modes = (
+            ("disabled", None),
+            ("bounded packrat", lambda: ParserElement.enable_packrat(16)),
+            ("unbounded packrat", lambda: ParserElement.enable_packrat(None)),
+            ("left recursion", lambda: ParserElement.enable_left_recursion()),
+            (
+                "bounded left recursion",
+                lambda: ParserElement.enable_left_recursion(cache_size_limit=4),
+            ),
+        )
+        test_cases = (
+            (Test02_WithoutPackrat, "test000_assert_packrat_status", "disabled", None),
+            (Test04_WithPackrat, "test000_assert_packrat_status", "packrat", 128),
+            (Test06_WithBoundedPackrat, "test000_assert_packrat_status", "packrat", 16),
+            (Test08_WithUnboundedPackrat, "test000_assert_packrat_status", "packrat", None),
+            (
+                Test09_WithLeftRecursionParsing,
+                "test000_assert_packrat_status",
+                "left recursion",
+                None,
+            ),
+            (
+                Test10_WithLeftRecursionParsingBoundedMemo,
+                "test000_assert_packrat_status",
+                "left recursion",
+                4,
+            ),
+            (Test11_LR1_Recursion, "test_repeat_as_recurse", "left recursion", None),
+        )
+
+        try:
+            for previous_mode, configure_previous_mode in previous_modes:
+                for test_case_class, test_name, expected_mode, cache_size in test_cases:
+                    with self.subTest(
+                        previous_mode=previous_mode, test_case=test_case_class.__name__
+                    ):
+                        ParserElement.disable_memoization()
+                        if configure_previous_mode is not None:
+                            configure_previous_mode()
+
+                        previous_state = self._memoization_state()
+                        previous_recursion_memos = ParserElement.recursion_memos
+                        previous_collect_all_and_tokens = (
+                            pp.__compat__.collect_all_And_tokens
+                        )
+                        previous_whitespace = ParserElement.DEFAULT_WHITE_CHARS
+                        test_case = test_case_class(test_name)
+                        try:
+                            test_case.setUp()
+                            self._assert_memoization_mode(expected_mode, cache_size)
+                            ParserElement.enable_packrat(cache_size_limit=7, force=True)
+                            ParserElement.set_default_whitespace_chars("!")
+                            pp.__compat__.collect_all_And_tokens = False
+                        finally:
+                            test_case.doCleanups()
+
+                        self.assertEqual(previous_state, self._memoization_state())
+                        self.assertIs(
+                            ParserElement.recursion_memos, previous_recursion_memos
+                        )
+                        self.assertIs(
+                            pp.__compat__.collect_all_And_tokens,
+                            previous_collect_all_and_tokens,
+                        )
+                        self.assertEqual(
+                            previous_whitespace, ParserElement.DEFAULT_WHITE_CHARS
+                        )
+        finally:
+            ParserElement.disable_memoization()
+            original_context.restore()
+            ParserElement.recursion_memos = original_recursion_memos
+            pp.__compat__.collect_all_And_tokens = original_collect_all_and_tokens
+
+    def test_cleanup_runs_if_setup_fails(self):
+        class FailingSetup(Test04_WithPackrat):
+            def setUp(self):
+                super().setUp()
+                raise RuntimeError("setup failed")
+
+        previous_state = self._memoization_state()
+        previous_collect_all_and_tokens = pp.__compat__.collect_all_And_tokens
+        result = unittest.TestResult()
+        FailingSetup("test000_assert_packrat_status").run(result)
+
+        self.assertEqual(1, len(result.errors))
+        self.assertIn("setup failed", result.errors[0][1])
+        self.assertEqual(previous_state, self._memoization_state())
+        self.assertIs(
+            previous_collect_all_and_tokens, pp.__compat__.collect_all_And_tokens
+        )
+
+

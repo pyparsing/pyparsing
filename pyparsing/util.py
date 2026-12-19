@@ -1,6 +1,7 @@
 # util.py
 import contextlib
 import re
+from collections.abc import Mapping
 from functools import lru_cache, wraps
 import inspect
 import itertools
@@ -328,17 +329,28 @@ def _collapse_string_to_ranges(
 
 
 def _flatten(ll: Iterable) -> list:
+    """
+    Convert a nested iterable into a flat list.
+    """
     ret = []
-    for i in ll:
-        # Developer notes:
-        # - do not collapse this section of code, isinstance checks are done
-        # in optimal order
-        if isinstance(i, str):
-            ret.append(i)
-        elif isinstance(i, Iterable):
-            ret.extend(_flatten(i))
+    iter_stack = [iter(ll)]
+
+    while iter_stack:
+        try:
+            i = next(iter_stack[-1])
+        except StopIteration:
+            iter_stack.pop()
         else:
-            ret.append(i)
+            # Developer notes:
+            # - do not collapse this section of code, isinstance checks are done
+            # in optimal order
+            if isinstance(i, str):
+                ret.append(i)
+            elif isinstance(i, Iterable):
+                iter_stack.append(iter(i))
+            else:
+                ret.append(i)
+
     return ret
 
 
@@ -374,7 +386,7 @@ def make_compressed_re(
         else:
             yield namelist[0][0], [namelist[0][1:]]
 
-    # Materialize and dedupe before inspecting possibly single-use iterables.
+    # dedupe the word list
     word_list = list({}.fromkeys(word_list))
 
     if _level == 1:

@@ -1,4 +1,5 @@
 # helpers.py
+from enum import Enum
 import html.entities
 import operator
 import re
@@ -507,6 +508,255 @@ def locatedExpr(expr: ParserElement) -> ParserElement:
 _NO_IGNORE_EXPR_GIVEN = NoMatch()
 
 
+class _NestedExpr(ParseElementEnhance):
+    """Helper method for defining nested lists enclosed in opening and
+    closing delimiters (``"("`` and ``")"`` are the default).
+
+    :param opener: str - opening character for a nested list
+       (default= ``"("``); can also be a pyparsing expression
+
+    :param closer: str - closing character for a nested list
+       (default= ``")"``); can also be a pyparsing expression
+
+    :param content: expression for items within the nested lists
+
+    :param ignore_expr: expression for ignoring opening and closing delimiters
+       (default = :class:`quoted_string`)
+
+    Parameter ``ignoreExpr`` is retained for compatibility
+    but will be removed in a future release.
+
+    If an expression is not provided for the content argument, the
+    nested expression will capture all whitespace-delimited content
+    between delimiters as a list of separate values.
+
+    Use the ``ignore_expr`` argument to define expressions that may
+    contain opening or closing characters that should not be treated as
+    opening or closing characters for nesting, such as quoted_string or
+    a comment expression.  Specify multiple expressions using an
+    :class:`Or` or :class:`MatchFirst`. The default is
+    :class:`quoted_string`, but if no expressions are to be ignored, then
+    pass ``None`` for this argument.
+
+    Example:
+
+    .. testcode::
+
+       data_type = one_of("void int short long char float double")
+       decl_data_type = Combine(data_type + Opt(Word('*')))
+       ident = Word(alphas+'_', alphanums+'_')
+       number = pyparsing_common.number
+       arg = Group(decl_data_type + ident)
+       LPAR, RPAR = map(Suppress, "()")
+
+       code_body = nested_expr('{', '}', ignore_expr=(quoted_string | c_style_comment))
+
+       c_function = (decl_data_type("type")
+                     + ident("name")
+                     + LPAR + Opt(DelimitedList(arg), [])("args") + RPAR
+                     + code_body("body"))
+       c_function.ignore(c_style_comment)
+
+       source_code = '''
+           int is_odd(int x) {
+               return (x%2);
+           }
+
+           int dec_to_hex(char hchar) {
+               if (hchar >= '0' && hchar <= '9') {
+                   return (ord(hchar)-ord('0'));
+               } else {
+                   return (10+ord(hchar)-ord('A'));
+               }
+           }
+       '''
+       for func in c_function.search_string(source_code):
+           print(f"{func.name} ({func.type}) args: {func.args}")
+
+
+    prints:
+
+    .. testoutput::
+
+       is_odd (int) args: [['int', 'x']]
+       dec_to_hex (int) args: [['char', 'hchar']]
+    """
+
+    def __init__(
+        self,
+        opener: Union[str, ParserElement] = "(",
+        closer: Union[str, ParserElement] = ")",
+        content: typing.Optional[ParserElement] = None,
+        ignore_expr: typing.Optional[ParserElement] = _NO_IGNORE_EXPR_GIVEN,
+        **kwargs,
+    ):
+        ignoreExpr = deprecate_argument(kwargs, "ignoreExpr", _NO_IGNORE_EXPR_GIVEN)
+        if ignoreExpr != ignore_expr:
+            ignoreExpr = (
+                ignore_expr if ignoreExpr is _NO_IGNORE_EXPR_GIVEN else ignoreExpr
+            )
+        if ignoreExpr is _NO_IGNORE_EXPR_GIVEN:
+            ignoreExpr = quoted_string()
+
+        if opener == closer:
+            raise ValueError("opening and closing strings cannot be the same")
+
+        original_content = content
+        if content is None:
+            if isinstance(opener, str_type) and isinstance(closer, str_type):
+                opener_str = str(opener)
+                closer_str = str(closer)
+                if len(opener_str) == 1 and len(closer_str) == 1:
+                    if ignoreExpr is not None:
+                        content = Combine(
+                            OneOrMore(
+                                ~ignoreExpr
+                                + CharsNotIn(
+                                    opener_str
+                                    + closer_str
+                                    + ParserElement.DEFAULT_WHITE_CHARS,
+                                    exact=1,
+                                )
+                            )
+                        )
+                    else:
+                        content = Combine(
+                            Empty()
+                            + CharsNotIn(
+                                opener_str
+                                + closer_str
+                                + ParserElement.DEFAULT_WHITE_CHARS
+                            )
+                        )
+                else:
+                    if ignoreExpr is not None:
+                        content = Combine(
+                            OneOrMore(
+                                ~ignoreExpr
+                                + ~Literal(opener_str)
+                                + ~Literal(closer_str)
+                                + CharsNotIn(ParserElement.DEFAULT_WHITE_CHARS, exact=1)
+                            )
+                        )
+                    else:
+                        content = Combine(
+                            OneOrMore(
+                                ~Literal(opener_str)
+                                + ~Literal(closer_str)
+                                + CharsNotIn(ParserElement.DEFAULT_WHITE_CHARS, exact=1)
+                            )
+                        )
+            else:
+                raise ValueError(
+                    "opening and closing arguments must be strings if no content expression is given"
+                )
+
+            if ParserElement.DEFAULT_WHITE_CHARS:
+                content.set_parse_action(
+                    lambda t: t[0].strip(ParserElement.DEFAULT_WHITE_CHARS)
+                )
+
+        super().__init__(content, savelist=True)
+        self.opener = _suppression(opener)
+        self.closer = _suppression(closer)
+        self.opener_raw = opener
+        self.closer_raw = closer
+        self.content = content
+        self.ignore_expr = ignoreExpr
+        self.saveAsList = True
+        self.errmsg = None
+        self.original_content = original_content
+
+    def copy(self):
+        cpy = typing.cast(_NestedExpr, super().copy())
+        cpy._nested_expr_source = getattr(self, "_nested_expr_source", self)
+        return cpy
+
+    def _generateDefaultName(self) -> str:
+        if self.original_content is None:
+            return f"nested {self.opener_raw}{self.closer_raw} expression"
+        else:
+            return f"nested {self.opener_raw}{self.original_content}{self.closer_raw} expression"
+
+    def parseImpl(self, instring, loc, do_actions=True):
+        nested_expr_source = getattr(self, "_nested_expr_source", self)
+        loc, _ = self.opener._parse(instring, loc, do_actions=do_actions)
+        stack = [ParseResults([])]
+        nested_start_locs = []
+        while stack:
+            loc = self.preParse(instring, loc)
+            # 1. try ignore_expr
+            if self.ignore_expr is not None:
+                try:
+                    loc, toks = self.ignore_expr._parse(
+                        instring, loc, do_actions=do_actions
+                    )
+                    stack[-1].extend(toks)
+                    continue
+                except ParseException:
+                    pass
+            # 2. try opener
+            try:
+                nested_start_locs.append(loc)
+                loc, _ = self.opener._parse(instring, loc, do_actions=do_actions)
+                stack.append(ParseResults([]))
+                continue
+            except ParseException:
+                nested_start_locs.pop()
+                pass
+            # 3. try content
+            try:
+                next_loc, toks = self.content._parse(
+                    instring, loc, do_actions=do_actions
+                )
+                if next_loc > loc:
+                    loc = next_loc
+                    stack[-1].extend(toks)
+                    continue
+            except ParseException:
+                pass
+            # 4. try closer
+            try:
+                loc, _ = self.closer._parse(instring, loc, do_actions=do_actions)
+            except ParseException:
+                pass
+            else:
+                top = stack.pop()
+                if stack:
+                    nested_result = ParseResults(
+                        [top],
+                        nested_expr_source.resultsName,
+                        aslist=nested_expr_source.saveAsList,
+                        modal=nested_expr_source.modalResults,
+                    )
+                    nested_start_loc = nested_start_locs.pop()
+                    if nested_expr_source.parseAction and (
+                        do_actions or nested_expr_source.callDuringTry
+                    ):
+                        for fn in nested_expr_source.parseAction:
+                            try:
+                                tokens = fn(instring, nested_start_loc, nested_result)
+                            except IndexError as parse_action_exc:
+                                exc = ParseException("exception raised in parse action")
+                                raise exc from parse_action_exc
+
+                            if tokens is not None and tokens is not nested_result:
+                                nested_result = ParseResults(
+                                    tokens,
+                                    nested_expr_source.resultsName,
+                                    aslist=nested_expr_source.saveAsList
+                                    and isinstance(tokens, (ParseResults, list)),
+                                    modal=nested_expr_source.modalResults,
+                                )
+
+                    stack[-1].extend(nested_result)
+                else:
+                    return loc, ParseResults([top])
+                continue
+
+            raise ParseException(instring, loc, f"Expected {self.closer_raw!r}")
+
+
 def nested_expr(
     opener: Union[str, ParserElement] = "(",
     closer: Union[str, ParserElement] = ")",
@@ -586,87 +836,9 @@ def nested_expr(
        is_odd (int) args: [['int', 'x']]
        dec_to_hex (int) args: [['char', 'hchar']]
     """
-    ignoreExpr: ParserElement = deprecate_argument(
-        kwargs, "ignoreExpr", _NO_IGNORE_EXPR_GIVEN
+    return _NestedExpr(
+        opener, closer, content=content, ignore_expr=ignore_expr, **kwargs
     )
-
-    if ignoreExpr != ignore_expr:
-        ignoreExpr = ignore_expr if ignoreExpr is _NO_IGNORE_EXPR_GIVEN else ignoreExpr  # type: ignore [assignment]
-
-    if ignoreExpr is _NO_IGNORE_EXPR_GIVEN:
-        ignoreExpr = quoted_string()
-
-    if opener == closer:
-        raise ValueError("opening and closing strings cannot be the same")
-
-    if content is None:
-        if isinstance(opener, str_type) and isinstance(closer, str_type):
-            opener = typing.cast(str, opener)
-            closer = typing.cast(str, closer)
-            if len(opener) == 1 and len(closer) == 1:
-                if ignoreExpr is not None:
-                    content = Combine(
-                        OneOrMore(
-                            ~ignoreExpr
-                            + CharsNotIn(
-                                opener + closer + ParserElement.DEFAULT_WHITE_CHARS,
-                                exact=1,
-                            )
-                        )
-                    )
-                else:
-                    content = Combine(
-                        Empty()
-                        + CharsNotIn(
-                            opener + closer + ParserElement.DEFAULT_WHITE_CHARS
-                        )
-                    )
-            else:
-                if ignoreExpr is not None:
-                    content = Combine(
-                        OneOrMore(
-                            ~ignoreExpr
-                            + ~Literal(opener)
-                            + ~Literal(closer)
-                            + CharsNotIn(ParserElement.DEFAULT_WHITE_CHARS, exact=1)
-                        )
-                    )
-                else:
-                    content = Combine(
-                        OneOrMore(
-                            ~Literal(opener)
-                            + ~Literal(closer)
-                            + CharsNotIn(ParserElement.DEFAULT_WHITE_CHARS, exact=1)
-                        )
-                    )
-        else:
-            raise ValueError(
-                "opening and closing arguments must be strings if no content expression is given"
-            )
-
-        # for these internally-created context expressions, simulate whitespace-skipping
-        if ParserElement.DEFAULT_WHITE_CHARS:
-            content.set_parse_action(
-                lambda t: t[0].strip(ParserElement.DEFAULT_WHITE_CHARS)
-            )
-
-    ret = Forward()
-    if ignoreExpr is not None:
-        ret <<= Group(
-            _suppression(opener)
-            + ZeroOrMore(ignoreExpr | ret | content)
-            + _suppression(closer)
-        )
-    else:
-        ret <<= Group(
-            _suppression(opener) + ZeroOrMore(ret | content) + _suppression(closer)
-        )
-
-    ret.set_name(f"nested {opener}{closer} expression")
-
-    # don't override error message from content expressions
-    ret.errmsg = None
-    return ret
 
 
 def _makeTags(tagStr, xml, suppress_LT=Suppress("<"), suppress_GT=Suppress(">")):
@@ -933,7 +1105,7 @@ def infix_notation(
         lastExpr = base_expr | nested_expr
 
     arity: int
-    rightLeftAssoc: opAssoc
+    rightLeftAssoc: OpAssoc
     pa: typing.Optional[ParseAction]
     opExpr1: ParserElement
     opExpr2: ParserElement

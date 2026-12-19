@@ -50,6 +50,15 @@ def test_flatten(test_label: str, input_list: list, expected_output: list):
     assert _flatten(input_list) == expected_output
 
 
+def test_super_deep_flatten():
+    from pyparsing import nested_expr
+    from pyparsing.util import _flatten
+
+    text = f"{'('*1500}x{')'*1500}"
+    deep_results = nested_expr().parse_string(text)
+    assert _flatten(deep_results) == ['x']
+
+
 @pytest.mark.parametrize(
     "test_label, input_string, re_escape, expected_output",
     [

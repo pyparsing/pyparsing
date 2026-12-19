@@ -24,6 +24,92 @@ Required Python versions by pyparsing version
 | 1.5.7                                            | 2.6 - 2.7         |
 +--------------------------------------------------+-------------------+
 
+Version 3.3.5 - In development
+------------------------------
+
+
+Version 3.3.4 - December, 2026
+------------------------------
+- Restored the recursive `infix_notation` implementation from pyparsing 3.3.2
+  to preserve operator matching, token nesting, and results names (issues
+  #672 and #674), as well as previous railroad diagram construction. Deeply
+  nested infix notation expressions may again run into Python's recursion limit.
+
+- Fixed `nested_expr` so `ParserElement.ignore()` skips matches inside
+  the list. In 3.3.3 the stack-based parser kept those matches as tokens, and
+  a match placed immediately before the closer failed the parse. Also fixes
+  regression where parse actions were not applied to nested occurrences of the
+  expression. Fixes #693 and #695, submitted by WU Leizhi et AI. (see PR #694
+  and regression test added in PR #697 submitted by ekanshul)
+
+- Restored scalar result-name behavior for a single optional repetition (issue
+  #674, PR #682), while retaining iterative handling for larger bounds. PR
+  submitted by fhgffy.
+
+- Fixed `Each` ignoring maximum counts on bounded repetition expressions,
+  submitted by Sskift et AI. (PR #715).
+
+- Fixed exponential regex backtracking in `quoted_string`, `dbl_quoted_string`,
+  `sgl_quoted_string`, `python_quoted_string`, and `QuotedString` with an end
+  quote of 3 or more characters, when parsing a string with no closing quote.
+  PR #725 submitted by kumkuma78. Similar solution provided in PR #656, along
+  with additional unit testing, submitted by Guillermo Garcia.
+
+- Fixed handling of octal, hex, and Unicode escapes in parsing quoted strings.
+  PR #684, submitted by Priyansh Kansara.
+
+- Fixed empty-match detection for compiled `Regex` patterns and callables
+  returning them, preventing extra matches past end of input; submitted by
+  Sskift et AI.
+
+- Fixed `make_compressed_re()` consuming generators and iterators during input
+  validation; submitted by Sskift et AI.
+
+- Performance and memory optimization when exceptions are raised with packrat
+  parsing enabled. PR #701 submitted by Afonso Ribiero.
+
+- Fixed HTML escaping of parser element names in railroad diagrams generated
+  by `create_diagram`; names were previously written into the page headings as
+  raw markup. PR #730 submitted by Karan Kumar et AI.
+
+- Fixed recursive implementations of `ParseResults.as_list()` and internal
+  `_flatten` utility to each use its own managed stack of iterators.
+
+- Added unit tests adapted from apache/iceberg-python's row filter parser,
+  which is built on `infix_notation`, to catch regressions like those in
+  pyparsing 3.3.3 #672. Submitted by G.Sanjana Reddy et AI
+
+- Added a regression test that a parse action on `nested_expr` runs for inner
+  matches as well as the outer one when using multi-character delimiters.
+  Submitted by ANSHUL SINGH et AI.
+
+
+Version 3.3.3 - September, 2026
+-------------------------------
+- Added support for Python 3.15.
+
+- Fixed CI unit test jobs selecting a tox environment with no test commands.
+  The matrix and fallback now select `py-unit`, as diagnosed and proposed by
+  glaziermag in issue #662; submitted by Neal Lin et AI.
+
+- Refactored recursive implementations in pyparsing, for improved performance and
+  reduced memory usage.
+
+  - repetition using a large upper bound with multiplication or slicing notation
+    has replaced a recursive `Optional` expression with a modified `ZeroOrMore`
+    expression, using a new `max` argument. PR #652, submitted by sudo.
+
+  - `nested_expr` now uses an internal class that maintains its own stack for
+    managing nesting levels.
+
+  - `infix_notation` replaced its recursive implementation with a shunting-yard
+    algorithm.
+
+  These changes should not cause any regressions in existing code, and tests
+  show significant performance improvements for some of the more complex examples.
+  Railroad diagrams may render differently, since they now no longer rely on
+  recursion using `Forward` expressions.
+
 
 Version 3.3.3 - in development
 ------------------------------

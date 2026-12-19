@@ -1142,7 +1142,7 @@ class ParserElement(ABC):
                             )
                         except TypeError:
                             pass
-                    raise value
+                    raise value.with_traceback(None)
 
                 value = cast(tuple[int, ParseResults, int], value)
                 loc_, result, endloc = value[0], value[1].copy(), value[2]
@@ -1940,10 +1940,11 @@ class ParserElement(ABC):
 
         # clip to 2 elements
         ret = self * tuple(key[:2])
-        ret = typing.cast(_MultipleMatch, ret)
 
         if stop_on_defined:
-            ret.stopOn(stop_on)
+            if isinstance(ret, Opt):
+                ret = ZeroOrMore(self, max=1)
+            typing.cast(_MultipleMatch, ret).stopOn(stop_on)
 
         return ret
 
@@ -3392,6 +3393,8 @@ class Word(Token):
         throw_exception = False
         if loc - start < self.minLen:
             throw_exception = True
+        elif self.maxSpecified and loc < instrlen and instring[loc] in body_chars:
+            throw_exception = True
         elif self.asKeyword and (
             (start > 0 and instring[start - 1] in body_chars)
             or (loc < instrlen and instring[loc] in body_chars)
@@ -3542,6 +3545,7 @@ class Regex(Token):
         Generally only used internally by pyparsing.
         """
         if self._re:
+            self._may_return_empty = self._re.match("") is not None
             return self._re
 
         if callable(self.pattern):
@@ -3552,6 +3556,7 @@ class Regex(Token):
             if hasattr(self.pattern, "pattern") and hasattr(self.pattern, "match"):
                 self._re = cast(re.Pattern[str], self.pattern)
                 self.pattern = self.reString = self._re.pattern
+                self._may_return_empty = self._re.match("") is not None
                 return self._re
 
         try:
@@ -3559,7 +3564,7 @@ class Regex(Token):
         except re.error:
             raise ValueError(f"invalid pattern ({self.pattern!r}) passed to Regex")
         else:
-            self._may_return_empty = self.re.match("", pos=0) is not None
+            self._may_return_empty = self._re.match("") is not None
             return self._re
 
     @cached_property
@@ -5047,6 +5052,12 @@ class Each(ParseExpression):
         self.skipWhitespace = True
         self.initExprGroups = True
         self.saveAsList = True
+        self.opt1map: dict[int, Opt] = {}
+        self.optionals: list[ParserElement] = []
+        self.multioptionals: list[ParserElement] = []
+        self.multirequired: list[ParserElement] = []
+        self.multimax_counts: dict[int, typing.Optional[int]] = {}
+        self.required: list[ParserElement] = []
 
     def __iand__(self, other):
         if isinstance(other, str_type):
@@ -5075,8 +5086,8 @@ class Each(ParseExpression):
                 if e.mayReturnEmpty and not isinstance(e, (Opt, Regex, _MultipleMatch))
             ]
             self.optionals = opt1 + opt2
-            multiple_exprs = [e for e in self.exprs if isinstance(e, _MultipleMatch)]
             # Reused unnamed expressions still need separate repetition limits.
+            multiple_exprs = [e for e in self.exprs if isinstance(e, _MultipleMatch)]
             self.multioptionals = [
                 e.expr.copy().set_results_name(e.resultsName, list_all_matches=True)
                 for e in multiple_exprs
@@ -5117,7 +5128,8 @@ class Each(ParseExpression):
             failed.clear()
             fatals.clear()
             for e in tmpExprs:
-                if remaining_counts.get(id(e)) == 0:
+                multi_id = id(e)
+                if remaining_counts.get(multi_id) == 0:
                     failed.append(e)
                     continue
                 try:
@@ -5130,13 +5142,13 @@ class Each(ParseExpression):
                 except ParseException:
                     failed.append(e)
                 else:
-                    matchOrder.append(self.opt1map.get(id(e), e))
-                    remaining = remaining_counts.get(id(e))
+                    remaining = remaining_counts.get(multi_id)
                     if remaining is not None:
                         remaining -= 1
-                        remaining_counts[id(e)] = remaining
+                        remaining_counts[multi_id] = remaining
                         if remaining == 0:
                             multis = [m for m in multis if m is not e]
+                    matchOrder.append(self.opt1map.get(id(e), e))
                     if e in tmpReqd:
                         tmpReqd.remove(e)
                     elif e in tmpOpt:
@@ -5798,6 +5810,9 @@ class OneOrMore(_MultipleMatch):
     - ``stop_on`` - (default= ``None``) - expression for a terminating sentinel
       (only required if the sentinel would ordinarily match the repetition
       expression)
+    - ``max`` - (default= ``None``) - maximum number times to match ``expr``
+      (does not raise an exception if the expression occurs more than ``max``
+      times, simply limits the number of matches to make)
 
     Example:
 
@@ -6242,6 +6257,9 @@ class Forward(ParseElementEnhance):
         self.lshift_line = None
 
     def __lshift__(self, other) -> Forward:
+        """
+        ``'<<'`` operator overload to "inject" an expression into a :class:`Forward`.
+        """
         if hasattr(self, "caller_frame"):
             del self.caller_frame
         if isinstance(other, str_type):
@@ -6264,6 +6282,9 @@ class Forward(ParseElementEnhance):
         return self
 
     def __ilshift__(self, other) -> Forward:
+        """
+        ``'<<='`` operator overload to "inject" an expression into a :class:`Forward`.
+        """
         if not isinstance(other, ParserElement):
             return NotImplemented
 
@@ -6330,6 +6351,7 @@ class Forward(ParseElementEnhance):
             )
         if not ParserElement._left_recursion_enabled:
             return super().parseImpl(instring, loc, do_actions)
+
         # ## Bounded Recursion algorithm ##
         # Recursion only needs to be processed at ``Forward`` elements, since they are
         # the only ones that can actually refer to themselves. The general idea is
@@ -6971,19 +6993,19 @@ def autoname_elements() -> None:
             var.set_name(name)
 
 
-dbl_quoted_string = (
-    Regex(r'"(?:[^"\n\r\\]|(?:"")|(?:\\(?:[^x]|x[0-9a-fA-F])))*"')
+dbl_quoted_string = Combine(
+    Regex(r'"(?:[^"\n\r\\]|(?:"")|(?:\\(?:[^x]|x[0-9a-fA-F])))*') + '"'
 ).set_name("string enclosed in double quotes")
 
-sgl_quoted_string = Regex(
-    r"'(?:[^'\n\r\\]|(?:'')|(?:\\(?:[^x]|x[0-9a-fA-F])))*'"
+sgl_quoted_string = Combine(
+    Regex(r"'(?:[^'\n\r\\]|(?:'')|(?:\\(?:[^x]|x[0-9a-fA-F])))*") + "'"
 ).set_name("string enclosed in single quotes")
 
 quoted_string = Combine(
-    Regex(r'"(?:[^"\n\r\\]|(?:"")|(?:\\(?:[^x]|x[0-9a-fA-F])))*"').set_name(
+    (Regex(r'"(?:[^"\n\r\\]|(?:"")|(?:\\(?:[^x]|x[0-9a-fA-F])))*') + '"').set_name(
         "double quoted string"
     )
-    | Regex(r"'(?:[^'\n\r\\]|(?:'')|(?:\\(?:[^x]|x[0-9a-fA-F])))*'").set_name(
+    | (Regex(r"'(?:[^'\n\r\\]|(?:'')|(?:\\(?:[^x]|x[0-9a-fA-F])))*") + "'").set_name(
         "single quoted string"
     )
 ).set_name("quoted string using single or double quotes")
