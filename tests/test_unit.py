@@ -4753,12 +4753,12 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             r2,
             expected_list=[
                 "1",
-                ["a", "=", "100"],
-                ["b", "=", "200"],
-                ["c", "=", "300"],
+                ["a", "=", ["100"]],
+                ["b", "=", ["200"]],
+                ["c", "=", ["300"]],
             ],
         )
-        self.assertParseResultsEquals(r2[1], expected_dict={"key": "a", "value": "100"})
+        self.assertParseResultsEquals(r2[1], expected_dict={"key": "a", "value": ["100"]})
 
     def testParseResultsDeepcopy2(self):
         expr = (

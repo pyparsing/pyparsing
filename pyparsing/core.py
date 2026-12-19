@@ -1784,6 +1784,7 @@ class ParserElement(ABC):
             # A single optional element stays ``Opt``. A named ``ZeroOrMore``
             # always stores a list, so ``expr[0, 1]("name")`` would no longer
             # match a named ``Opt`` (issue #674).
+            optionalTail: ParserElement
             if optElements == 1:
                 optionalTail = Opt(self)
             else:
@@ -3392,8 +3393,6 @@ class Word(Token):
 
         throw_exception = False
         if loc - start < self.minLen:
-            throw_exception = True
-        elif self.maxSpecified and loc < instrlen and instring[loc] in body_chars:
             throw_exception = True
         elif self.asKeyword and (
             (start > 0 and instring[start - 1] in body_chars)
