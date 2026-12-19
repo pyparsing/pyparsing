@@ -9,6 +9,7 @@ import pyparsing as pp
     [
         ("Empty list", [], []),
         ("Flat list", [1, 2, 3], [1, 2, 3]),
+        ("Simple nested list", [1, [2, [3], 4], 5], [1, 2, 3, 4, 5]),
         ("Nested list", [[1, 2], [3, 4]], [1, 2, 3, 4]),
         ("Mixed list with single values and lists", [1, [2, 3], 4], [1, 2, 3, 4]),
         ("Deeper nested lists", [1, [2, [3, 4]], 5], [1, 2, 3, 4, 5]),
@@ -48,6 +49,78 @@ def test_flatten(test_label: str, input_list: list, expected_output: list):
     """Test flatten with various inputs."""
     print(test_label)
     assert _flatten(input_list) == expected_output
+
+
+def test_as_list_with_iterable_tokens():
+    class CustomIterable:
+        def __iter__(self):
+            return iter((7, 8))
+
+    generator = (value for value in (5, 6))
+    tokens = [
+        [1, 2],
+        (3, 4),
+        {"key": "value"},
+        b"AB",
+        generator,
+        CustomIterable(),
+        "text",
+    ]
+    results = pp.ParseResults(tokens)
+
+    as_list = results.as_list()
+    assert len(as_list) == len(tokens)
+    assert all(actual is expected for actual, expected in zip(as_list, tokens))
+
+    assert results.as_list(flatten=True) == [
+        1,
+        2,
+        3,
+        4,
+        "key",
+        65,
+        66,
+        5,
+        6,
+        7,
+        8,
+        "text",
+    ]
+    assert list(generator) == []
+
+
+def test_flatten_propagates_unusual_iterator_errors():
+    from pyparsing.util import _flatten
+
+    class StopIterationInIter:
+        def __iter__(self):
+            raise StopIteration("raised by __iter__")
+
+    class RuntimeErrorInNext:
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            raise RuntimeError("raised by __next__")
+
+    with pytest.raises(StopIteration, match="raised by __iter__"):
+        _flatten([StopIterationInIter(), "following sibling"])
+
+    with pytest.raises(RuntimeError, match="raised by __next__"):
+        _flatten([RuntimeErrorInNext(), "following sibling"])
+
+
+def test_as_list_propagates_stop_iteration_from_nested_iterator():
+    class StopIterationInIter(pp.ParseResults):
+        def __iter__(self):
+            raise StopIteration("raised by nested __iter__")
+
+    results = pp.ParseResults(
+        ["preceding sibling", StopIterationInIter(["nested"]), "following sibling"]
+    )
+    for flatten in (False, True):
+        with pytest.raises(StopIteration, match="raised by nested __iter__"):
+            results.as_list(flatten=flatten)
 
 
 def test_super_deep_flatten():
