@@ -29,10 +29,14 @@ Version 3.3.5a1 - In development
 - Fixed CI: the Python 3.9 job now runs on ubuntu-24.04, since ubuntu-latest
   (Ubuntu 26.04) has no Python 3.9 build. Submitted by G.Sanjana Reddy et AI
 
+- Fixed `create_diagram()` raising `TypeError` with `railroad-diagrams` 4.0 when
+  passed `css`, `head`, or `body`; only the keyword arguments `railroad.Diagram`
+  accepts are now passed to it. Submitted by G.Sanjana Reddy et AI (PR #762).
+
 - Fixed `with_attribute` ignoring keyword filters when used together with
   name-value tuples, submitted by anticipate218 et AI (PR #779).
 
-- Fixed pyparsing_common.as_datetime to accept integer years and reject
+- Fixed `pyparsing_common.as_datetime` to accept integer years and reject
   explicit zero months and days in custom date expressions, submitted by
   shdra06 et AI (PR #758).
 
