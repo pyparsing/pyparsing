@@ -29,6 +29,9 @@ Version 3.3.5a1 - In development
 - Fixed CI: the Python 3.9 job now runs on ubuntu-24.04, since ubuntu-latest
   (Ubuntu 26.04) has no Python 3.9 build. Submitted by G.Sanjana Reddy et AI
 
+- Fixed `with_attribute` ignoring keyword filters when used together with
+  name-value tuples, submitted by anticipate218 et AI (PR #779).
+
 - Fixed `QuotedString` translation of octal, hex, and ``\\u`` escapes.
   The unquote regex is built from an rf-string, so the ``{3}``, ``{2}``,
   and ``{4}`` quantifiers were being treated as f-string fields.
