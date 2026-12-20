@@ -711,6 +711,28 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
             ],
         )
 
+    def test_parse_json_string_escapes(self):
+        cases = (
+            (r'{"text": "line\nnext"}', {"text": "line\nnext"}),
+            (r'{"text": "\b\f\r\t"}', {"text": "\b\f\r\t"}),
+            (r'{"text": "say \"hello\""}', {"text": 'say "hello"'}),
+            (r'{"text": "a\\b\/c"}', {"text": "a\\b/c"}),
+            (r'{"text": "\u0041\u03b1"}', {"text": "Aα"}),
+            (r'{"text": "\ud83d\ude00"}', {"text": "😀"}),
+            (r'{"text": "\u0000"}', {"text": "\x00"}),
+            (r'{"escaped\u0020key": "value"}', {"escaped key": "value"}),
+            (
+                r'{"items": ["line\nnext", {"a\/b": "\u03b1"}]}',
+                {"items": ["line\nnext", {"a/b": "α"}]},
+            ),
+            ('{"plain": "α", "empty": ""}', {"plain": "α", "empty": ""}),
+            (r'{"text": "\\n"}', {"text": r"\n"}),
+        )
+        for source, expected in cases:
+            with self.subTest(source=source):
+                result = jsonObject.parse_string(source, parse_all=True)
+                self.assertEqual(expected, result[0])
+
     def testParseJSONData(self):
         expected = [
             {
