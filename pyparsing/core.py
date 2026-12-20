@@ -4046,7 +4046,9 @@ class White(Token):
             self.minLen = exact
 
     def _generateDefaultName(self) -> str:
-        return "".join(White.whiteStrs[c] for c in self.matchWhite)
+        return "".join(
+            White.whiteStrs.get(c, f"<U+{ord(c):04X}>") for c in self.matchWhite
+        )
 
     def parseImpl(self, instring, loc, do_actions=True) -> ParseImplReturnType:
         if instring[loc] not in self.matchWhite:
