@@ -127,7 +127,9 @@ class pyparsing_test:
             for expr in core_builtin_exprs:
                 expr.set_debug(False)
 
-            __compat__.collect_all_And_tokens = self._save_context["__compat__"]
+            __compat__.collect_all_And_tokens = self._save_context["__compat__"][
+                "collect_all_And_tokens"
+            ]
 
             return self
 
