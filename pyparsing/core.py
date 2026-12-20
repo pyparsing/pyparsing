@@ -1609,8 +1609,8 @@ class ParserElement(ABC):
         May be called with optional ``maxsplit`` argument, to limit the number of splits;
         and the optional ``include_separators`` argument (default= ``False``), if the separating
         matching text should be included in the split results.
-        Each included separator contributes its first positional token, or its matched
-        input text if the parse produces no positional tokens.
+        Each included separator contributes its first positional token, or an empty
+        string if the parse produces no positional tokens.
         For input containing tabs, call :meth:`parse_with_tabs` on the separator
         to keep match positions aligned with the input.
 
@@ -1635,7 +1635,7 @@ class ParserElement(ABC):
         for t, s, e in self.scan_string(instring, max_matches=maxsplit):
             yield instring[last:s]
             if include_separators:
-                yield t[0] if len(t) else instring[s:e]
+                yield next(iter(t), "")
             last = e
         yield instring[last:]
 

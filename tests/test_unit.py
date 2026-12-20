@@ -8524,9 +8524,9 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
         result = read_everything.parse_string(sample, parse_all=True)
         self.assertEqual("Here is some sample HTML text.", result[0].strip())
 
-    def testExprSplitterIncludesSuppressedSeparators(self):
+    def testExprSplitterWithoutPositionalTokens(self):
         source = "compile->test->package"
-        expected = ["compile", "->", "test", "->", "package"]
+        expected = ["compile", "", "test", "", "package"]
 
         def named_only():
             results = pp.ParseResults()
@@ -8546,7 +8546,7 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, TestCase):
                     expected, list(separator.split(source, include_separators=True))
                 )
                 self.assertEqual(
-                    ["compile", "->", "test->package"],
+                    ["compile", "", "test->package"],
                     list(separator.split(source, maxsplit=1, include_separators=True)),
                 )
 
