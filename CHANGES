@@ -32,6 +32,10 @@ Version 3.3.5a1 - In development
 - Fixed `with_attribute` ignoring keyword filters when used together with
   name-value tuples, submitted by anticipate218 et AI (PR #779).
 
+- Fixed pyparsing_common.as_datetime to accept integer years and reject
+  explicit zero months and days in custom date expressions, submitted by
+  shdra06 et AI (PR #758).
+
 - Fixed `QuotedString` translation of octal, hex, and ``\\u`` escapes.
   The unquote regex is built from an rf-string, so the ``{3}``, ``{2}``,
   and ``{4}`` quantifiers were being treated as f-string fields.
