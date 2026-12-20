@@ -1,7 +1,8 @@
 # actions.py
 from __future__ import annotations
 
-from typing import Union, Callable, Any
+from collections.abc import Callable
+from typing import Union, Any
 
 from .exceptions import ParseException
 from .util import col, replaced_by_pep8

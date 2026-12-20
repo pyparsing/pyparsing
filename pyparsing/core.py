@@ -9,7 +9,6 @@ import os
 import typing
 from typing import (
     Any,
-    Callable,
     Generator,
     NamedTuple,
     Sequence,
@@ -24,7 +23,7 @@ import copy
 import warnings
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 import traceback
 import types
 from operator import itemgetter

@@ -6,7 +6,8 @@ from functools import lru_cache, wraps
 import inspect
 import itertools
 import types
-from typing import Callable, Union, Iterable, TypeVar, cast, Any
+from collections.abc import Callable, Iterable
+from typing import Union, TypeVar, cast, Any
 import warnings
 
 from .warnings import PyparsingDeprecationWarning, PyparsingDiagnosticWarning

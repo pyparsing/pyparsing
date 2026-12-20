@@ -6,12 +6,8 @@ import railroad
 import pyparsing
 import dataclasses
 import typing
-from typing import (
-    Generic,
-    TypeVar,
-    Callable,
-    Iterable,
-)
+from collections.abc import Callable, Iterable
+from typing import Generic, TypeVar
 from jinja2 import Template
 from io import StringIO
 import inspect
