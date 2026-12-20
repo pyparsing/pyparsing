@@ -8687,6 +8687,23 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                     f"numeric parse failed (wrong type) ({type(result[0])} should be {type(expected)})",
                 )
 
+    def testAsDatetimeWithIntegerFields(self):
+        date = (
+            ppc.integer("year")
+            + pp.Suppress("/")
+            + ppc.integer("month")
+            + pp.Suppress("/")
+            + ppc.integer("day")
+        ).add_parse_action(ppc.as_datetime)
+
+        self.assertEqual(
+            date.parse_string("2024/02/29", parse_all=True)[0],
+            datetime.datetime(2024, 2, 29),
+        )
+        for invalid in ("2023/02/29", "2024/00/01", "2024/01/00"):
+            with self.subTest(date=invalid), self.assertRaises(pp.ParseException):
+                date.parse_string(invalid, parse_all=True)
+
     def testDateTimeValidation(self):
         if sys.version_info[:2] < (3, 10):
             return
