@@ -227,6 +227,26 @@ def resolve_partial(partial: EditablePartial[T]) -> T:
         return partial
 
 
+def _railroad_diagram_kwargs(kwargs: dict) -> dict:
+    """
+    Select the kwargs that ``railroad.Diagram`` accepts.
+
+    ``create_diagram`` passes all of its extra kwargs both here and to the HTML
+    template, so they can include template-only options like ``css``, ``head``,
+    and ``body``. railroad-diagrams 3.x ignored kwargs it did not use, but 4.0
+    no longer accepts ``**kwargs`` in ``Diagram.__init__``.
+    """
+    params = inspect.signature(railroad.Diagram.__init__).parameters.values()
+    if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params):
+        return dict(kwargs)
+    keyword_kinds = (
+        inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        inspect.Parameter.KEYWORD_ONLY,
+    )
+    accepted = {p.name for p in params if p.name != "self" and p.kind in keyword_kinds}
+    return {k: v for k, v in kwargs.items() if k in accepted}
+
+
 def to_railroad(
     element: pyparsing.ParserElement,
     diagram_kwargs: typing.Optional[dict] = None,
@@ -374,7 +394,7 @@ class ConverterState:
         #: The index of the next element. This is used for sorting
         self.index: int = 0
         #: Shared kwargs that are used to customize the construction of diagrams
-        self.diagram_kwargs: dict = diagram_kwargs or {}
+        self.diagram_kwargs: dict = _railroad_diagram_kwargs(diagram_kwargs or {})
         self.extracted_diagram_names: set[str] = set()
 
     def __setitem__(self, key: int, value: ElementState):
