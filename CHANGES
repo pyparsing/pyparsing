@@ -165,6 +165,10 @@ Version 3.3.5a1 - In development
   the upper bound -- and the loop still exits early (stopping at the first non-match),
   preserving the original early-exit behavior. Reported in issue #332.
 
+- Fixed `ParserElement.split(include_separators=True)` raising `IndexError` when a separator
+  yields no positional tokens. Such separators now yield an empty string. Submitted by
+  Langning Zhang et AI. (PR #731)
+
 
 Version 3.3.4 - December, 2026
 ------------------------------
