@@ -343,11 +343,11 @@ def condition_as_parse_action(
     """
     msg = message if message is not None else "failed user-defined condition"
     exc_type = ParseFatalException if fatal else ParseException
-    fn = _trim_arity(fn)
+    trimmed_fn = _trim_arity(fn)
 
-    @wraps(fn)
+    @wraps(trimmed_fn)
     def pa(s, l, t):
-        if not bool(fn(s, l, t)):
+        if not bool(trimmed_fn(s, l, t)):
             raise exc_type(s, l, msg)
 
     return pa
