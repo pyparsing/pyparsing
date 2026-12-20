@@ -29,7 +29,7 @@ jobs:
             python-version: "3.9"
         include:
           - python-version: "3.9"
-            os: ubuntu-noble
+            os: ubuntu-22.04
           - python-version: "3.14"
             os: macos-latest
           - python-version: "3.12"
