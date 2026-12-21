@@ -1943,12 +1943,27 @@ class ParserElement(ABC):
             )
 
         # clip to 2 elements
-        ret = self * tuple(key[:2])
+        key = tuple(key[:2])
+        ret = self * key
 
         if stop_on_defined:
             if isinstance(ret, Opt):
                 ret = ZeroOrMore(self, max=1)
-            typing.cast(_MultipleMatch, ret).stopOn(stop_on)
+            if isinstance(ret, _MultipleMatch):
+                ret.stopOn(stop_on)
+            else:
+                # bounded repetitions with a positive minimum build an And
+                # (or return self), which has no stopOn method
+                min_elements = 0 if key[0] in (Ellipsis, None) else key[0]
+                raw_max = key[1] if len(key) > 1 else None
+                max_elements = None if raw_max in (Ellipsis, None) else raw_max
+                if max_elements == 0:
+                    pass
+                elif min_elements == 0:
+                    ret = ZeroOrMore(self, stop_on=stop_on, max=max_elements)
+                else:
+                    ret = OneOrMore(self, stop_on=stop_on, max=max_elements)
+                    typing.cast(_MultipleMatch, ret).min_count = min_elements
 
         return ret
 
@@ -5732,6 +5747,7 @@ class _MultipleMatch(ParseElementEnhance):
         stopOn = stopOn or stop_on
         self.saveAsList = True
         self.max_count = max
+        self.min_count = 0
         ender = stopOn
         if isinstance(ender, str_type):
             ender = self._literalStringClass(ender)
@@ -5757,6 +5773,7 @@ class _MultipleMatch(ParseElementEnhance):
         # if so, fail)
         if check_ender:
             try_not_ender(instring, loc)
+        startloc = loc
         loc, tokens = self_expr_parse(instring, loc, do_actions)
         match_count = 1
         try:
@@ -5773,6 +5790,14 @@ class _MultipleMatch(ParseElementEnhance):
                 match_count += 1
         except (ParseException, IndexError):
             pass
+
+        if match_count < self.min_count:
+            raise ParseException(
+                instring,
+                startloc,
+                f"Expected at least {self.min_count} matches of {self.expr}",
+                self,
+            )
 
         return loc, tokens
 
