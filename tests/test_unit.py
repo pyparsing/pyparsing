@@ -10670,6 +10670,20 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             failure_tests=True,
         )
         self.assertTrue(success, "failed keyword one_of failure tests")
+        # Keyword boundaries are defined by keyword characters
+        # (alphanumerics + "_" + "$"), not by regex word boundaries:
+        # symbols with non-word edges must still match, and a trailing
+        # "$" must block the match, as with Keyword/use_regex=False.
+        self.assertParseAndCheckList(
+            pp.one_of(["c++", "c"], as_keyword=True), "c++", ["c++"]
+        )
+        self.assertParseAndCheckList(
+            pp.one_of(["++", "+"], as_keyword=True), "++", ["++"]
+        )
+        with self.assertRaises(pp.ParseException):
+            pp.one_of(["and", "or"], as_keyword=True).parse_string("and$")
+        with self.assertRaises(pp.ParseException):
+            pp.one_of(["c++"], as_keyword=True).parse_string("c++17")
 
     def testWarnUngroupedNamedTokens(self):
         """
