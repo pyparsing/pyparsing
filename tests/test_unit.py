@@ -9760,6 +9760,27 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             },
         )
 
+    def testAnyTagHyphenatedTagName(self):
+        """test that any_open_tag and any_close_tag match custom element names"""
+
+        tag = "<relative-time datetime='2026-01-01'>"
+
+        attrs = pp.any_open_tag.parse_string(tag, parse_all=True)
+        print(attrs.dump())
+        self.assertEqual("relative-time", attrs.tag)
+        self.assertEqual("2026-01-01", attrs.datetime)
+
+        self.assertParseResultsEquals(
+            pp.any_close_tag.parse_string("</relative-time>", parse_all=True),
+            ["</relative-time>"],
+        )
+
+        read_everything = pp.original_text_for(pp.OneOrMore(pp.Word(pp.printables)))
+        read_everything.add_parse_action(ppc.strip_html_tags)
+        sample = f"Posted {tag}today</relative-time> by someone."
+        result = read_everything.parse_string(sample, parse_all=True)
+        self.assertEqual("Posted today by someone.", result[0])
+
     def testMakeXMLTags(self):
         """test helper function make_xml_tags in simple use case"""
 

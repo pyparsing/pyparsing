@@ -945,7 +945,7 @@ def make_xml_tags(
 any_open_tag: ParserElement
 any_close_tag: ParserElement
 any_open_tag, any_close_tag = make_html_tags(
-    Word(alphas, alphanums + "_:").set_name("any tag")
+    Word(alphas, alphanums + "_-:").set_name("any tag")
 )
 
 _htmlEntityMap = {k.rstrip(";"): v for k, v in html.entities.html5.items()}
