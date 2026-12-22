@@ -86,11 +86,12 @@ def counted_array(
     def count_field_parse_action(s, l, t):
         nonlocal array_expr
         n = t[0]
-        if n < 0:
+        try:
+            array_expr <<= (expr * int(n)) if n and int(n) else Empty()
+        except Exception as exc:
             raise ParseException(
-                s, l, f"counted array length cannot be negative ({n})"
-            )
-        array_expr <<= (expr * n) if n else Empty()
+                s, l, f"invalid array length for counted_array expression: {n!r}"
+            ) from exc
         # clear list contents, but keep any named results
         del t[:]
 
