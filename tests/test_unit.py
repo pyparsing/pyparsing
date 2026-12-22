@@ -4780,6 +4780,21 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             ],
         )
 
+    def testParseResultsDeepcopyNamedTuple(self):
+        Single = collections.namedtuple("Single", "value")
+        Pair = collections.namedtuple("Pair", "label value")
+        for token in (Single(42), Pair("nested", pp.ParseResults(["original"]))):
+            with self.subTest(token=token):
+                expr = pp.Empty().set_parse_action(lambda: [token])("record")
+                result = expr.parse_string("")
+                copied = result.deepcopy()
+                self.assertIsInstance(copied[0], type(token))
+                self.assertEqual(copied[0], token)
+                self.assertIs(copied.record, copied[0])
+                if isinstance(token, Pair):
+                    copied.record.value[0] = "changed"
+                    self.assertEqual(result.record.value[0], "original")
+
     def testParseResultsDeepcopy3(self):
         expr = (
             pp.Word(pp.nums)
