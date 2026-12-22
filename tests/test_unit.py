@@ -4853,6 +4853,26 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
         expected = ["I", "totally", "love", "pickles"]
         self.assertParseResultsEquals(result, expected, msg="issue with ignore(string)")
 
+    def testIgnoreZeroWidthExpressionDoesNotLoop(self):
+        class ZeroWidthIgnore(pp.Suppress):
+            def __init__(self):
+                super().__init__(pp.Empty())
+                self.calls = 0
+
+            def _parse(self, instring, loc, do_actions=True, callPreParse=True):
+                self.calls += 1
+                if self.calls > 10:
+                    raise RuntimeError(
+                        "ignore expression matched repeatedly without advancing"
+                    )
+                return loc, pp.ParseResults([])
+
+        marker = ZeroWidthIgnore()
+        expr = pp.Word(pp.alphas).ignore(marker)
+        result = expr.parse_string("abc")
+        self.assertParseResultsEquals(result, ["abc"])
+        self.assertLessEqual(marker.calls, 10)
+
     def testParseHTMLTags(self):
         test = """
             <BODY>

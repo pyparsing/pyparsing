@@ -895,7 +895,11 @@ class ParserElement(ABC):
             for ignore_fn in ignore_expr_fns:
                 try:
                     while 1:
-                        loc, dummy = ignore_fn(instring, loc)
+                        new_loc, dummy = ignore_fn(instring, loc)
+                        if new_loc == loc:
+                            # zero-width ignore match cannot make progress
+                            break
+                        loc = new_loc
                         exprsFound = True
                 except ParseException:
                     pass
