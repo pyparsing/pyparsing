@@ -10547,6 +10547,35 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
         self.assertEqual({}, p1_result)
         self.assertEqual({"fubar": {}}, p2_result)
 
+    def testDictSkipsUnhashableKeys(self):
+        list_key_expr = pp.Dict(
+            pp.Group(
+                pp.Group(pp.Word(pp.alphas), aslist=True) + pp.Word(pp.nums)
+            )
+        )
+        result = list_key_expr.parse_string("x 1")
+        self.assertEqual({}, result.as_dict())
+        self.assertEqual([[["x"], "1"]], result.as_list())
+
+        dict_key_expr = pp.Dict(
+            pp.Group(
+                pp.Dict(
+                    pp.Group(pp.Word(pp.alphas) + pp.Word(pp.nums)), asdict=True
+                )
+                + pp.Word(pp.alphas)
+            )
+        )
+        result2 = dict_key_expr.parse_string("a 1 b")
+        self.assertEqual({}, result2.as_dict())
+        self.assertEqual([[{"a": "1"}, "b"]], result2.as_list())
+
+        normal_expr = pp.Dict(
+            pp.OneOrMore(pp.Group(pp.Word(pp.alphas) + pp.Word(pp.nums)))
+        )
+        self.assertEqual(
+            {"a": "1", "b": "2"}, normal_expr.parse_string("a 1 b 2").as_dict()
+        )
+
     def testExplainException(self):
         expr = pp.Word(pp.nums).set_name("int") + pp.Word(pp.alphas).set_name("word")
         try:

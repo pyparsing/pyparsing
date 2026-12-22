@@ -6700,8 +6700,11 @@ class Dict(TokenConverter):
             if isinstance(ikey, int):
                 ikey = str(ikey).strip()
 
-            # ParseResults are not hashable, cannot be used as a dict key
-            if isinstance(ikey, ParseResults):
+            # unhashable tokens (such as ParseResults, or lists/dicts returned
+            # by Group(aslist=True) / Dict(asdict=True)) cannot be dict keys
+            try:
+                hash(ikey)
+            except TypeError:
                 continue
 
             if len(tok) == 1:
