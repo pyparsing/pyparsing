@@ -3198,6 +3198,50 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                     ("*", 2, "LEFT"),
                 ]
             )
+
+        # arity 2 with invalid tuple lengths - should raise ValueError
+        with self.assertRaises(ValueError):
+            expr = pp.infix_notation(
+                num,
+                [
+                    (("[",), 2, pp.OpAssoc.LEFT),
+                ]
+            )
+
+        with self.assertRaises(ValueError):
+            expr = pp.infix_notation(
+                num,
+                [
+                    (("[", "]", ")"), 2, pp.OpAssoc.LEFT),
+                ]
+            )
+
+        # arity 2 paired operator with OpAssoc.RIGHT - should raise ValueError
+        with self.assertRaises(ValueError):
+            expr = pp.infix_notation(
+                num,
+                [
+                    (("[", "]"), 2, pp.OpAssoc.RIGHT),
+                ]
+            )
+
+        # arity 1 with tuple opExpr - should raise ValueError
+        with self.assertRaises(ValueError):
+            expr = pp.infix_notation(
+                num,
+                [
+                    (("[", "]"), 1, pp.OpAssoc.LEFT),
+                ]
+            )
+
+        # paired operator with None element - should raise ValueError
+        with self.assertRaises(ValueError):
+            expr = pp.infix_notation(
+                num,
+                [
+                    ((None, "]"), 2, pp.OpAssoc.LEFT),
+                ]
+            )
         # fmt: on
 
     def testInfixNotationWithNoneOperators(self):
@@ -3236,6 +3280,78 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                 expr, "3 + 2? 12: 13", [[[3, "+", 2], "?", 12, ":", 13]]
             )
         # fmt: on
+
+    def testInfixNotationPairedBinaryOperator(self):
+        ident = pp.Word(pp.alphas)
+        num = pp.Word(pp.nums).add_parse_action(pp.token_map(int))
+        operand = ident | num
+        lbrack, rbrack = map(pp.Suppress, "[]")
+
+        # fmt: off
+        expr = pp.infix_notation(
+            operand,
+            [
+                ((lbrack, rbrack), 2, pp.OpAssoc.LEFT),
+                ("-", 1, pp.OpAssoc.RIGHT),
+                ("*", 2, pp.OpAssoc.LEFT),
+                ("+", 2, pp.OpAssoc.LEFT),
+                (("?", ":"), 3, pp.OpAssoc.RIGHT),
+            ],
+        )
+        # fmt: on
+
+        self.assertParseAndCheckList(expr, "x[2]", [["x", 2]])
+        self.assertParseAndCheckList(expr, "x[2][3]", [["x", 2, 3]])
+        self.assertParseAndCheckList(
+            expr, "x[2] * y[3]", [[["x", 2], "*", ["y", 3]]]
+        )
+        self.assertParseAndCheckList(expr, "x[(2 + 3)]", [["x", [2, "+", 3]]])
+        self.assertParseAndCheckList(expr, "x[2 + 3]", [["x", [2, "+", 3]]])
+        self.assertParseAndCheckList(expr, "x[a[0]]", [["x", ["a", 0]]])
+        self.assertParseAndCheckList(expr, "-x[-2]", [["-", ["x", ["-", 2]]]])
+        self.assertParseAndCheckList(expr, "(x + y)[2]", [[["x", "+", "y"], 2]])
+        self.assertParseAndCheckList(
+            expr,
+            "a[i] * b[j] ? 1 : 0",
+            [[[["a", "i"], "*", ["b", "j"]], "?", 1, ":", 0]],
+        )
+
+        # String delimiter tuple retains delimiter literals
+        # fmt: off
+        literal_expr = pp.infix_notation(
+            operand,
+            [
+                (("[", "]"), 2, pp.OpAssoc.LEFT),
+                ("*", 2, pp.OpAssoc.LEFT),
+            ],
+        )
+        # fmt: on
+        self.assertParseAndCheckList(
+            literal_expr, "x[2][3]", [["x", "[", 2, "]", "[", 3, "]"]]
+        )
+
+        # Parse action support on paired binary operator
+        def make_index(tokens):
+            items = tokens[0]
+            result = items[0]
+            for idx in items[1:]:
+                result = ("index", result, idx)
+            return [result]
+
+        # fmt: off
+        pa_expr = pp.infix_notation(
+            operand,
+            [
+                ((lbrack, rbrack), 2, pp.OpAssoc.LEFT, make_index),
+                ("+", 2, pp.OpAssoc.LEFT),
+            ],
+        )
+        # fmt: on
+        self.assertParseAndCheckList(
+            pa_expr,
+            "x[2][3] + 1",
+            [[("index", ("index", "x", 2), 3), "+", 1]],
+        )
 
     def testInfixNotationWithAlternateParenSymbols(self):
         num = pp.Word(pp.nums).add_parse_action(pp.token_map(int))
