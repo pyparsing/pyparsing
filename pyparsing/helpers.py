@@ -123,7 +123,7 @@ def match_previous_literal(expr: ParserElement) -> ParserElement:
             rep << Empty()
             return
 
-        if len(t) == 1:
+        if len(t) == 1 and not isinstance(t[0], (ParseResults, list)):
             rep << t[0]
             return
 
