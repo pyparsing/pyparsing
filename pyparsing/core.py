@@ -856,11 +856,14 @@ class ParserElement(ABC):
         """
         callDuringTry: bool = deprecate_argument(kwargs, "callDuringTry", False)
 
+        message = kwargs.get("message")
+        if message is not None:
+            message = str(message)
         for fn in fns:
             self.parseAction.append(
                 condition_as_parse_action(
                     fn,
-                    message=str(kwargs.get("message")),
+                    message=message,
                     fatal=bool(kwargs.get("fatal", False)),
                 )
             )
