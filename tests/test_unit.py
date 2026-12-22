@@ -8609,6 +8609,12 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                 parse_dt.parse_string("2021-06-15T12:30:59.9999995")[0],
                 "as_datetime must carry a rounded-up fractional second across minutes",
             )
+            self.assertEqual(
+                datetime.datetime.max,
+                parse_dt.parse_string("9999-12-31T23:59:59.999999")[0],
+            )
+            with self.assertRaisesRegex(ParseException, "Invalid date/time"):
+                parse_dt.parse_string("9999-12-31T23:59:59.999999999")
 
         with self.subTest(
             "ppc.as_datetime ParseException receives input string, not tokens"
