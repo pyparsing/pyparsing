@@ -750,9 +750,14 @@ class ParseResults:
                 for k, v in obj.items():
                     dest[k] = v.deepcopy() if isinstance(v, ParseResults) else v
             elif isinstance(obj, Iterable):
-                ret._toklist[i] = type(obj)(
-                    v.deepcopy() if isinstance(v, ParseResults) else v for v in obj  # type: ignore[call-arg]
+                items = (
+                    v.deepcopy() if isinstance(v, ParseResults) else v for v in obj
                 )
+                if isinstance(obj, tuple) and hasattr(type(obj), "_make"):
+                    # namedtuple constructors take one argument per field.
+                    ret._toklist[i] = type(obj)._make(items)
+                else:
+                    ret._toklist[i] = type(obj)(items)  # type: ignore[call-arg]
             else:
                 continue
             memo[id(obj)] = ret._toklist[i]
