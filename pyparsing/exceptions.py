@@ -12,6 +12,7 @@ from .warnings import PyparsingDeprecationWarning
 from .unicode import pyparsing_unicode as ppu
 from .util import (
     _collapse_string_to_ranges,
+    _escape_control_chars,
     col,
     deprecate_argument,
     line,
@@ -89,8 +90,9 @@ class ParseBaseException(Exception):
             depth = sys.getrecursionlimit()
         ret: list[str] = []
         if isinstance(exc, ParseBaseException):
-            ret.append(exc.line)
-            ret.append(f"{'^':>{exc.column}}")
+            escaped_line, caret_col = _escape_control_chars(exc.line, exc.column)
+            ret.append(escaped_line)
+            ret.append(f"{'^':>{caret_col}}")
         ret.append(f"{type(exc).__name__}: {exc}")
 
         if depth <= 0 or exc.__traceback__ is None:
@@ -240,8 +242,8 @@ class ParseBaseException(Exception):
         markerString: str = deprecate_argument(kwargs, "markerString", ">!<")
 
         markerString = marker_string if marker_string is not None else markerString
-        line_str = self.line
-        line_column = self.column - 1
+        line_str, marker_col = _escape_control_chars(self.line, self.column)
+        line_column = marker_col - 1
         if markerString:
             line_str = f"{line_str[:line_column]}{markerString}{line_str[line_column:]}"
         return line_str.strip()
