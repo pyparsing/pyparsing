@@ -7,6 +7,16 @@ ppt = pp.testing
 
 TAB = chr(9)
 
+
+@pytest.mark.parametrize("initial", [False, True])
+def test_reset_pyparsing_context_restores_collect_all_and_tokens(monkeypatch, initial):
+    monkeypatch.setattr(pp.__compat__, "collect_all_And_tokens", initial)
+    with ppt.reset_pyparsing_context():
+        pp.__compat__.collect_all_And_tokens = not initial
+
+    assert pp.__compat__.collect_all_And_tokens is initial
+
+
 @pytest.mark.parametrize(
     "source, options, expected",
     [
