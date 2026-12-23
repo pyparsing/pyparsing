@@ -54,8 +54,12 @@ function algebraic notation parser, among many others.
 Documentation
 =============
 
-There are many examples in the online docstrings of the classes
-and methods in pyparsing. You can find them compiled into `online docs <https://pyparsing-docs.readthedocs.io/en/latest/>`__. Additional
+The `hosted documentation <https://pyparsing-docs.readthedocs.io/en/stable/>`__
+includes examples from the docstrings of pyparsing classes and methods.
+The documentation homepage shows the release it describes. To read the guide
+for a different version, open the ``docs/`` directory at the matching
+`release tag <https://github.com/pyparsing/pyparsing/tags>`__.
+Python's ``help(pyparsing)`` also uses the installed version. Additional
 documentation resources and project info are listed in the online
 `GitHub wiki <https://github.com/pyparsing/pyparsing/wiki>`__. An
 entire directory of examples can be found `here <https://github.com/pyparsing/pyparsing/tree/master/examples>`__.
