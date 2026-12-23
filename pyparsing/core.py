@@ -4065,6 +4065,16 @@ class White(Token):
 
 
 class PositionToken(Token):
+    """Base class for tokens that match based on the current parse position.
+
+    Subclasses such as :class:`LineStart`, :class:`LineEnd`,
+    :class:`StringStart`, :class:`StringEnd`, :class:`WordStart`,
+    :class:`WordEnd` and :class:`GoToColumn` test or advance the
+    position within the input string rather than matching literal text.
+    A position token may match without consuming any input, so it is
+    marked as possibly returning an empty match.
+    """
+
     def __init__(self) -> None:
         super().__init__()
         self._may_return_empty = True
