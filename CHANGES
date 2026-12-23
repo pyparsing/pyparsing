@@ -169,6 +169,9 @@ Version 3.3.5a1 - In development
   yields no positional tokens. Such separators now yield an empty string. Submitted by
   Langning Zhang et AI. (PR #731)
 
+- Cleaned up some links to renamed examples in the examples index. Submitted by
+  Dipak Chaudhari and Juan Francisco Kurucz et AI (PRs #752 and #805).
+
 
 Version 3.3.4 - December, 2026
 ------------------------------
