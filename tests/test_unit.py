@@ -8057,6 +8057,56 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                 f"Did not successfully stop on ending expression {ender!r}",
             )
 
+    def testBoundedRepetitionWithStopOn(self):
+        BEGIN, END = map(pp.Keyword, "BEGIN END".split())
+        body_word = pp.Word(pp.alphas).set_name("word")
+
+        for ender in (END, "END"):
+            with self.subTest(ender=ender):
+                one_to_two = BEGIN + pp.Group(body_word[1, 2: ender]) + END
+                self.assertParseAndCheckList(
+                    one_to_two, "BEGIN a END", ["BEGIN", ["a"], "END"]
+                )
+                self.assertParseAndCheckList(
+                    one_to_two, "BEGIN a b END", ["BEGIN", ["a", "b"], "END"]
+                )
+                with self.assertRaisesParseException():
+                    one_to_two.parse_string("BEGIN END", parse_all=True)
+                with self.assertRaisesParseException():
+                    one_to_two.parse_string("BEGIN a b c END", parse_all=True)
+
+                two_to_three = BEGIN + pp.Group(body_word[2, 3: ender]) + END
+                with self.assertRaisesParseException():
+                    two_to_three.parse_string("BEGIN a END", parse_all=True)
+                self.assertParseAndCheckList(
+                    two_to_three, "BEGIN a b END", ["BEGIN", ["a", "b"], "END"]
+                )
+                self.assertParseAndCheckList(
+                    two_to_three,
+                    "BEGIN a b c END",
+                    ["BEGIN", ["a", "b", "c"], "END"],
+                )
+                with self.assertRaisesParseException():
+                    two_to_three.parse_string("BEGIN a b c d END", parse_all=True)
+
+                at_least_two = BEGIN + pp.Group(body_word[2, ...: ender]) + END
+                with self.assertRaisesParseException():
+                    at_least_two.parse_string("BEGIN a END", parse_all=True)
+                self.assertParseAndCheckList(
+                    at_least_two,
+                    "BEGIN a b c END",
+                    ["BEGIN", ["a", "b", "c"], "END"],
+                )
+
+                exactly_two = BEGIN + pp.Group(body_word[2, 2: ender]) + END
+                with self.assertRaisesParseException():
+                    exactly_two.parse_string("BEGIN a END", parse_all=True)
+                self.assertParseAndCheckList(
+                    exactly_two, "BEGIN a b END", ["BEGIN", ["a", "b"], "END"]
+                )
+                with self.assertRaisesParseException():
+                    exactly_two.parse_string("BEGIN a b c END", parse_all=True)
+
     def testOneOrMoreMax(self):
         # Test OneOrMore with max
         expr = pp.OneOrMore(pp.Word(pp.nums), max=3)
