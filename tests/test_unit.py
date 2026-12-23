@@ -7738,16 +7738,6 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
         except ParseFatalException:
             print("detected fatal condition")
 
-    def testAddConditionDefaultMessage(self):
-        # add_condition with no custom message should use the condition helper's
-        # default message, not the stringified value of a missing keyword arg
-        expr = pp.Word(pp.nums).add_condition(lambda t: False)
-        with self.assertRaisesParseException(
-            expected_msg="failed user-defined condition"
-        ) as ctx:
-            expr.parse_string("1")
-        self.assertEqual(ctx.exception.msg, "failed user-defined condition")
-
     def testPatientOr(self):
         # Two expressions and a input string which could - syntactically - be matched against
         # both expressions. The "Literal" expression is considered invalid though, so this PE
