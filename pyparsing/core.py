@@ -1510,6 +1510,7 @@ class ParserElement(ABC):
         lastE = 0
         # force preservation of <TAB>s, to minimize unwanted transformation of string, and to
         # keep string locs straight between transform_string and scan_string
+        keep_tabs = self.keepTabs
         self.keepTabs = True
         try:
             for t, s, e in self.scan_string(instring, debug=debug):
@@ -1536,6 +1537,8 @@ class ParserElement(ABC):
 
             # catch and re-raise exception from here, clears out pyparsing internal stack trace
             raise exc.with_traceback(None)
+        finally:
+            self.keepTabs = keep_tabs
 
     def search_string(
         self,
