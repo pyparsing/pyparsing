@@ -16,6 +16,9 @@ Supported Python versions
 =========================
 - Added support for Python 3.12.
 
+- Pyparsing 3.1.x still requires Python 3.6.8 or later. Python 2 support
+  ended in pyparsing 3.0; Python 2 users can use pyparsing 2.4.7.
+
 - All internal string expressions using '%' string interpolation and ``str.format()``
   converted to f-strings.
 
@@ -185,12 +188,6 @@ API Changes
 
 Discontinued Features
 =====================
-
-Python 2.x no longer supported
-------------------------------
-Removed Py2.x support and other deprecated features. Pyparsing
-now requires Python 3.6.8 or later. If you are using an earlier
-version of Python, you must use a Pyparsing 2.4.x version.
 
 Other discontinued / deprecated features
 ----------------------------------------
