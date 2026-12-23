@@ -1017,7 +1017,10 @@ def infix_notation(
        - ``op_expr`` is the pyparsing expression for the operator; may also
          be a string, which will be converted to a Literal; if ``num_operands``
          is 3, ``op_expr`` is a tuple of two expressions, for the two
-         operators separating the 3 terms
+         operators separating the 3 terms; if ``num_operands`` is 2 and
+         ``right_left_assoc`` is ``OpAssoc.LEFT``, ``op_expr`` may also be a
+         tuple of two expressions enclosing the second operand (for example,
+         ``("[", "]")`` for indexing operations like ``x[y]``)
        - ``num_operands`` is the number of terms for this operator (must be 1,
          2, or 3)
        - ``right_left_assoc`` is the indicator whether the operator is right
@@ -1113,36 +1116,65 @@ def infix_notation(
     match_lookahead: ParserElement
     for operDef in op_list:
         opExpr, arity, rightLeftAssoc, pa = (operDef + (None,))[:4]  # type: ignore[assignment]
-        if isinstance(opExpr, str_type):
-            opExpr = ParserElement._literalStringClass(opExpr)
-        opExpr = typing.cast(ParserElement, opExpr)
-        if arity == 3:
-            if not isinstance(opExpr, (tuple, list)) or len(opExpr) != 2:
-                raise ValueError(
-                    "if numterms=3, opExpr must be a tuple or list of two expressions"
-                )
-            opExpr1, opExpr2 = opExpr
-            term_name = f"{opExpr1}{opExpr2} operations"
-        else:
-            term_name = f"{opExpr} operations"
-
         if not 1 <= arity <= 3:
             raise ValueError("operator must be unary (1), binary (2), or ternary (3)")
 
         if rightLeftAssoc not in (OpAssoc.LEFT, OpAssoc.RIGHT):
             raise ValueError("operator must indicate right or left associativity")
 
+        paired_op = False
+        single_op: ParserElement
+        if isinstance(opExpr, (tuple, list)):
+            if len(opExpr) != 2 or not (
+                arity == 3 or (arity == 2 and rightLeftAssoc is OpAssoc.LEFT)
+            ):
+                raise ValueError(
+                    "if numterms=3, opExpr must be a tuple or list of two expressions"
+                    if arity == 3
+                    else "paired opExpr must be a tuple or list of two expressions for a left-associative binary operator"
+                )
+            raw_op1, raw_op2 = opExpr
+            if not isinstance(raw_op1, (ParserElement, str_type)) or not isinstance(
+                raw_op2, (ParserElement, str_type)
+            ):
+                raise ValueError("paired opExpr elements must be ParserElement or str")
+            opExpr1 = (
+                ParserElement._literalStringClass(raw_op1)
+                if isinstance(raw_op1, str_type)
+                else raw_op1
+            )
+            opExpr2 = (
+                ParserElement._literalStringClass(raw_op2)
+                if isinstance(raw_op2, str_type)
+                else raw_op2
+            )
+            paired_op = True
+            term_name = f"{raw_op1}{raw_op2} operations"
+        elif arity == 3:
+            raise ValueError(
+                "if numterms=3, opExpr must be a tuple or list of two expressions"
+            )
+        else:
+            if isinstance(opExpr, str_type):
+                single_op = ParserElement._literalStringClass(opExpr)
+            else:
+                single_op = typing.cast(ParserElement, opExpr)
+            term_name = f"{single_op} operations"
+
         thisExpr: ParserElement = Forward().set_name(term_name)
         thisExpr = typing.cast(Forward, thisExpr)
         match_lookahead = And([])
         if rightLeftAssoc is OpAssoc.LEFT:
             if arity == 1:
-                match_lookahead = _FB(lastExpr + opExpr)
-                matchExpr = Group(lastExpr + opExpr[1, ...])
+                match_lookahead = _FB(lastExpr + single_op)
+                matchExpr = Group(lastExpr + single_op[1, ...])
             elif arity == 2:
-                if opExpr is not None:
-                    match_lookahead = _FB(lastExpr + opExpr + lastExpr)
-                    matchExpr = Group(lastExpr + (opExpr + lastExpr)[1, ...])
+                if paired_op:
+                    match_lookahead = _FB(lastExpr + opExpr1 + ret + opExpr2)
+                    matchExpr = Group(lastExpr + (opExpr1 + ret + opExpr2)[1, ...])
+                elif single_op is not None:
+                    match_lookahead = _FB(lastExpr + single_op + lastExpr)
+                    matchExpr = Group(lastExpr + (single_op + lastExpr)[1, ...])
                 else:
                     match_lookahead = _FB(lastExpr + lastExpr)
                     matchExpr = Group(lastExpr[2, ...])
@@ -1156,14 +1188,14 @@ def infix_notation(
         elif rightLeftAssoc is OpAssoc.RIGHT:
             if arity == 1:
                 # try to avoid LR with this extra test
-                if not isinstance(opExpr, Opt):
-                    opExpr = Opt(opExpr)
-                match_lookahead = _FB(opExpr.expr + thisExpr)
-                matchExpr = Group(opExpr + thisExpr)
+                if not isinstance(single_op, Opt):
+                    single_op = Opt(single_op)
+                match_lookahead = _FB(single_op.expr + thisExpr)
+                matchExpr = Group(single_op + thisExpr)
             elif arity == 2:
-                if opExpr is not None:
-                    match_lookahead = _FB(lastExpr + opExpr + thisExpr)
-                    matchExpr = Group(lastExpr + (opExpr + thisExpr)[1, ...])
+                if single_op is not None:
+                    match_lookahead = _FB(lastExpr + single_op + thisExpr)
+                    matchExpr = Group(lastExpr + (single_op + thisExpr)[1, ...])
                 else:
                     match_lookahead = _FB(lastExpr + thisExpr)
                     matchExpr = Group(lastExpr + thisExpr[1, ...])
