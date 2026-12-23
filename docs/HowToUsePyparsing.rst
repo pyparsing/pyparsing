@@ -928,9 +928,9 @@ Other classes
     >>> print(result)
     ['123', 'Main St']
     >>> print(type(result))
-    <class 'pyparsing.ParseResults'>
+    <class 'pyparsing.results.ParseResults'>
     >>> print(repr(result))
-    (['123', 'Main St'], {'house_number': ['123'], 'street_name': ['Main St']})
+    ParseResults(['123', 'Main St'], {'house_number': '123', 'street_name': 'Main St'})
     >>> result.house_number
     '123'
     >>> result["street_name"]
@@ -1049,9 +1049,9 @@ Exception classes and Troubleshooting
     import pyparsing as pp
     pp.enable_all_warnings()
 
-    fwd = pp.Forward().set_results_name("recursive_expr")
+    fwd = pp.Forward().set_name("recursive_expr")
 
-    >>> UserWarning: warn_name_set_on_empty_Forward: setting results name 'recursive_expr'
+    UserWarning: warn_name_set_on_empty_Forward: setting results name 'recursive_expr'
                      on Forward expression that has no contained expression
 
   Warnings can also be enabled using the Python ``-W`` switch (using ``-Wd`` or
