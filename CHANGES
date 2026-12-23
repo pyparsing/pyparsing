@@ -54,6 +54,11 @@ Version 3.3.5a1 - In development
   just the first value of the tuple. Now they return the entire tuple. Partially
   fixes Issue #401, PR #640 submitted by Vincent Gao et AI.
 
+- Fixed nested `Forward` expressions retaining stale whitespace settings when
+  the inner expression is assigned before the first parse. Explicit whitespace
+  settings on the outer `Forward` are preserved. Issue #665, reported by lokik;
+  submitted by Dimkox et AI.
+
 - Fixed `Dict` returning an empty nested `ParseResults.as_dict()` as `[]`
   instead of `{}`. Incorporates partial solution submitted in PR #635
   submitted by Leo Ji.
