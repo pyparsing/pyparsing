@@ -44,6 +44,9 @@ Version 3.3.5a1 - In development
   The unquote regex is built from an rf-string, so the ``{3}``, ``{2}``,
   and ``{4}`` quantifiers were being treated as f-string fields.
   Fixes Issue #679, submitted by ANSHUL SINGH et AI.
+- Fixed parse action ``ParseException`` messages being replaced by enclosing
+  named expressions, including ``Or`` and ``MatchFirst`` alternatives.
+  Submitted by WU Leizhi et AI.
 
 - Fixed `expr[0, 1]` with a results name returning a list instead of a
   scalar, and setting the name to `[]` when nothing matched. A single optional
