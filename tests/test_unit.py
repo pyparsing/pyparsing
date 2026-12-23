@@ -7193,6 +7193,35 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             else:
                 pass
 
+    def testWordEndAtStartOfInput(self):
+        # WordEnd asserts that a word ends at the current parse location; at
+        # location 0 nothing precedes it, so no word can end there, and the
+        # outcome must not depend on the last character of the input
+        word_end = pp.WordEnd(pp.alphanums)
+
+        for test_string in (".word. next", "-x", "-."):
+            with self.subTest(test_string=test_string):
+                with self.assertRaisesParseException(
+                    msg=f"WordEnd matched at the start of {test_string!r}"
+                ):
+                    word_end.parse_string(test_string)
+
+        self.assertEqual(
+            [(5, 6)],
+            [
+                (start, end)
+                for _, start, end in (word_end + ".").scan_string(".word. next")
+            ],
+            "WordEnd reported a word boundary at the start of the input",
+        )
+
+        # still matches after a word, and at the end of the string being parsed
+        self.assertParseAndCheckList(
+            pp.Word(pp.alphanums) + word_end + ".", "abc.", ["abc", "."]
+        )
+        self.assertParseAndCheckList(pp.Word(pp.alphanums) + word_end, "abc", ["abc"])
+        self.assertParseAndCheckList(word_end, "", [])
+
     def testRequiredEach(self):
         parser = pp.Keyword("bam") & pp.Keyword("boo")
         try:
