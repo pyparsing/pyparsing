@@ -6871,7 +6871,7 @@ _escapedPunc = Regex(r"\\[\\[\]\/\-\*\.\$\+\^\?()~ ]").set_parse_action(
     lambda s, l, t: t[0][1]
 )
 _escapedHexChar = Regex(r"\\0?[xX][0-9a-fA-F]+").set_parse_action(
-    lambda s, l, t: chr(int(t[0].lstrip(r"\0x"), 16))
+    lambda s, l, t: chr(int(t[0].lstrip(r"\xX"), 16))
 )
 _escapedOctChar = Regex(r"\\0[0-7]+").set_parse_action(
     lambda s, l, t: chr(int(t[0][1:], 8))

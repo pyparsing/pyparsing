@@ -1966,6 +1966,23 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                 f"srange error, srange({t!r})->'{res!r}', expected '{exp!r}'",
             )
 
+    def test_srange_hex_escape_prefixes(self):
+        prefixes = (r"\x", r"\X", r"\0x", r"\0X")
+        for prefix in prefixes:
+            with self.subTest(prefix=prefix):
+                self.assertEqual("A", pp.srange(f"[{prefix}41]"))
+                self.assertEqual("\x00", pp.srange(f"[{prefix}00]"))
+                self.assertEqual("ÿ", pp.srange(f"[{prefix}fF]"))
+
+            for end_prefix in prefixes:
+                with self.subTest(start=prefix, end=end_prefix):
+                    chars = pp.srange(f"[{prefix}41-{end_prefix}43]")
+                    self.assertEqual("ABC", chars)
+                    self.assertEqual(
+                        ["CAB"],
+                        pp.Word(chars).parse_string("CAB", parse_all=True).as_list(),
+                    )
+
     def testSkipToParserTests(self):
         thingToFind = pp.Literal("working")
         testExpr = (
