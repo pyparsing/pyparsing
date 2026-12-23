@@ -22,7 +22,7 @@ when generating Python code using pyparsing.
 - Use results names for robust access to parsed data fields; results names should be valid Python identifiers to support attribute-style access on returned ParseResults.
   - Results names should take the place of numeric indexing into parsed results in most places.
   - Define results names using call format not `set_results_name()`, example: `full_name = Word(alphas)("first_name") + Word(alphas)("last_name")`
-  - If adding results name to an expression that is contains one more sub-expressions with results names, the expression must be inclused in a Group.
+  - If adding results name to an expression that is contains one more sub-expressions with results names, the expression must be included in a Group.
 - Prefer `Keyword` over `Literal` for reserved words to avoid partial matches (e.g., `Keyword("for")` will not match the leading "for" in "format").
   - Use `pp.CaselessKeyword`/`pp.CaselessLiteral` when keywords should match regardless of case.
 - When the full input must be consumed, call `parse_string` with `parse_all=True`.

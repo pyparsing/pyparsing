@@ -4,7 +4,7 @@ Writing doctest examples
 
 Doctest support is provided in Sphinx by the extension
 `sphinx.ext.doctest`_, and its documentation is one
-useful resurce for working with the pyparsing doctests.
+useful resource for working with the pyparsing doctests.
 
 .. _sphinx.ext.doctest: https://www.sphinx-doc.org/en/master/usage/extensions/doctest.html
 
@@ -384,7 +384,7 @@ expected output and the actual output, it will indicate **EVERY**
 difference between them — even the differences that would otherwise
 be ignored. The ``IGNORE_TRACEBACK_DETAILS``, ``ELLIPSIS``, and
 ``NORMALIZE_WHITESPACE`` options do not apply when NDIFF is generating
-the comparison ouput for a failed test.
+the comparison output for a failed test.
 
 What this means is that, even though the NDIFF flags an ellipsized
 section of text as a difference from the actual output, or marks a
