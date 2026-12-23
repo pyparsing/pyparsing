@@ -131,4 +131,4 @@ categories (several examples include supporting railroad diagrams):
   * ctypes interfaces code generator from C include.h file
     * [gen_ctypes.py](./gen_ctypes.py)
   * log file parsing
-    * [httpServerLogPaser.py](./httpServerLogPaser.py)
+    * [http_server_log_parser.py](./http_server_log_parser.py)
