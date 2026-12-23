@@ -108,13 +108,13 @@ categories (several examples include supporting railroad diagrams):
   * stackish
     * [stackish.py](./stackish.py)
   * CORBA IDL
-    * [idlparse.py](./idlparse.py)
+    * [idlParse.py](./idlParse.py)
 
 ## Logical and arithmetic infix notation parsers and examples
   * [fourFn.py](./fourFn.py)
   * [simpleArith.py](./simpleArith.py)
   * [eval_arith.py](./eval_arith.py)
-  * [simpleCalc.py](./simpleCalc.py)
+  * [SimpleCalc.py](./SimpleCalc.py)
   * [LAparser.py](./LAparser.py) (linear algebra)
   * [simpleBool.py](./simpleBool.py)
 
