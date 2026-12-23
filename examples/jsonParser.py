@@ -33,6 +33,8 @@ value
     null
 """
 
+import json
+
 import pyparsing as pp
 from pyparsing import pyparsing_common as ppc
 
@@ -50,7 +52,7 @@ NULL = make_keyword("null", None)
 
 LBRACK, RBRACK, LBRACE, RBRACE, COLON = map(pp.Suppress, "[]{}:")
 
-jsonString = pp.dbl_quoted_string().set_parse_action(pp.remove_quotes)
+jsonString = pp.dbl_quoted_string().set_parse_action(lambda t: json.loads(t[0]))
 jsonNumber = ppc.number().set_name("jsonNumber")
 
 jsonObject = pp.Forward().set_name("jsonObject")
