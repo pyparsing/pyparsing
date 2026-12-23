@@ -244,6 +244,11 @@ printables: str = (
 )
 
 
+def _is_word_char(c: str) -> bool:
+    """Return True for characters matched by a regex word-character class."""
+    return c == "_" or c.isalnum()
+
+
 class _ParseActionIndexError(Exception):
     """
     Internal wrapper around IndexError so that IndexErrors raised inside
@@ -3319,7 +3324,11 @@ class Word(Token):
                 self.reString = f"{re_leading_fragment}{re_body_fragment}{repeat}"
 
             if self.asKeyword:
-                self.reString = rf"\b{self.reString}\b"
+                keyword_chars = _collapse_string_to_ranges(self.bodyChars)
+                self.reString = (
+                    rf"(?<![\w{keyword_chars}]){self.reString}"
+                    rf"(?![\w{keyword_chars}])"
+                )
 
             try:
                 self.re = re.compile(self.reString)
@@ -3398,8 +3407,17 @@ class Word(Token):
         if loc - start < self.minLen:
             throw_exception = True
         elif self.asKeyword and (
-            (start > 0 and instring[start - 1] in body_chars)
-            or (loc < instrlen and instring[loc] in body_chars)
+            (
+                start > 0
+                and (
+                    instring[start - 1] in body_chars
+                    or _is_word_char(instring[start - 1])
+                )
+            )
+            or (
+                loc < instrlen
+                and (instring[loc] in body_chars or _is_word_char(instring[loc]))
+            )
         ):
             throw_exception = True
 

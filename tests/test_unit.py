@@ -6888,6 +6888,20 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
         ):
             setup.bool_operand.parse_string("abc", parse_all=True)
 
+    def testWordAsKeywordPunctuationBoundaries(self):
+        # Word(as_keyword=True) must keep punctuation included in its charset
+        # and treat both charset characters and regex word characters as
+        # keyword boundaries, in both the regex fast path and the fallback path
+        for charset in (pp.alphas + ".", pp.alphas + ". "):
+            with self.subTest(charset=charset):
+                word = pp.Word(charset, as_keyword=True)
+                self.assertParseResultsEquals(word.parse_string("ab."), ["ab."])
+                self.assertParseResultsEquals(
+                    word.parse_string(".ab", parse_all=True), [".ab"]
+                )
+                with self.assertRaisesParseException():
+                    word.parse_string("ab1", parse_all=True)
+
     def testCharAsKeyword(self):
         """test a Char with as_keyword=True"""
 
