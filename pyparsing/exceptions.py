@@ -167,6 +167,13 @@ class ParseBaseException(Exception):
 
     @cached_property
     def found(self) -> str:
+        """
+        Return a description of the text at the error location, for use
+        in error messages: the repr of the next word (or single
+        character) at ``loc``, ``"end of text"`` if ``loc`` is at or
+        past the end of the input, or an empty string if there is no
+        input text.
+        """
         if not self.pstr:
             return ""
 
