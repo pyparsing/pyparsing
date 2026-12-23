@@ -291,7 +291,26 @@ class pyparsing_common:
     _short_ipv6_address.add_condition(
         lambda t: sum(1 for tt in t if pyparsing_common._ipv6_part.matches(tt)) < 8
     )
-    _mixed_ipv6_address = ("::ffff:" + ipv4_address).set_name("mixed IPv6 address")
+    # RFC 4291 section 2.2: an IPv4 address can take the place of the last two
+    # 16-bit groups of any IPv6 address, full or "::"-compressed (for example
+    # "::ffff:192.0.2.1", "64:ff9b::192.0.2.33" or "1:2:3:4:5:6:192.0.2.1").
+    _full_mixed_ipv6_address = (
+        _ipv6_part + (":" + _ipv6_part) * 5 + ":" + ipv4_address
+    ).set_name("full mixed IPv6 address")
+    _short_mixed_ipv6_address = (
+        Opt(_ipv6_part + (":" + _ipv6_part) * (0, 4))
+        + "::"
+        + Opt((_ipv6_part + ":") * (1, 5))
+        + ipv4_address
+    ).set_name("short mixed IPv6 address")
+    # the IPv4 address counts as two groups and "::" stands for at least one,
+    # so at most five explicit groups are allowed
+    _short_mixed_ipv6_address.add_condition(
+        lambda t: sum(1 for tt in t if pyparsing_common._ipv6_part.matches(tt)) < 6
+    )
+    _mixed_ipv6_address = (
+        _full_mixed_ipv6_address | _short_mixed_ipv6_address
+    ).set_name("mixed IPv6 address")
     ipv6_address = Combine(
         (_full_ipv6_address | _mixed_ipv6_address | _short_ipv6_address).set_name(
             "IPv6 address"
