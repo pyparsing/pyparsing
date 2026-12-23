@@ -264,6 +264,17 @@ class pyparsing_test:
         def assertRaisesParseException(
             self, exc_type=ParseException, expected_msg=None, msg=None
         ):
+            """
+            Context manager asserting that the enclosed block raises
+            ``exc_type`` (a :class:`ParseException` by default).
+
+            If ``expected_msg`` is given, the exception message must
+            also match it. A plain string is escaped before matching,
+            so it is compared literally rather than as a regular
+            expression; pass a compiled pattern to match with a regex.
+            The caught exception is available as ``ctx.exception`` on
+            the yielded context.
+            """
             if expected_msg is not None:
                 if isinstance(expected_msg, str):
                     expected_msg = re.escape(expected_msg)
