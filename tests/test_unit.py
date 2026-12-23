@@ -8812,7 +8812,7 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             http://#
             http://##
             http://##/
-            # skip: http://foo.bar?q=Spaces should be encoded
+            http://foo.bar?q=Spaces should be encoded
             //
             //a
             ///a
@@ -8879,6 +8879,25 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             test_string,
             extract_parts(test_string, " , "),
         )
+
+        # path and query must stop at whitespace, so that a URL followed
+        # by more text (or another URL) is not merged into it
+        test_string = (
+            "http://example.com/search?q=1 https://blah.org/a?b=2#frag\n"
+            "http://example.org/path\n"
+            "http://example.net/x more text"
+        )
+        self.assertEqual(
+            [
+                "http://example.com/search?q=1",
+                "https://blah.org/a?b=2#frag",
+                "http://example.org/path",
+                "http://example.net/x",
+            ],
+            [t.url for t in ppc.url.search_string(test_string)],
+        )
+        result = ppc.url.search_string(test_string)[0]
+        self.assertEqual("q=1", result.query)
 
     def testNumericExpressions(self):
         # disable parse actions that do type conversion so we don't accidentally trigger

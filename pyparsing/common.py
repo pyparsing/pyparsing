@@ -513,9 +513,9 @@ class pyparsing_common:
         # port number (optional)
         r"(:(?P<port>\d{2,5}))?"
         # resource path (optional)
-        r"(?P<path>\/[^?# ]*)?"
+        r"(?P<path>\/[^?#\s]*)?"
         # query string (optional)
-        r"(\?(?P<query>[^#]*))?"
+        r"(\?(?P<query>[^#\s]*))?"
         # fragment (optional)
         r"(#(?P<fragment>\S*))?"
         r")"
