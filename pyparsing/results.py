@@ -327,12 +327,34 @@ class ParseResults:
         return iter(self._toklist[::-1])
 
     def keys(self):
+        """
+        Return an iterator over the defined results names.
+
+        Unlike ``dict.keys()``, this is a plain iterator, not a
+        view: wrap it in ``list()`` if the names are needed more
+        than once. Unnamed tokens are not included.
+        """
         return iter(self._tokdict)
 
     def values(self):
+        """
+        Return a generator of the values for the defined results
+        names, in the same order as :meth:`keys`.
+
+        Each value is looked up as with ``self[name]``: for a
+        plain name that is the last match, while a name defined
+        with the ``name*`` syntax yields a :class:`ParseResults`
+        of all its matches.
+        """
         return (self[k] for k in self.keys())
 
     def items(self):
+        """
+        Return a generator of ``(name, value)`` pairs for the
+        defined results names, in the same order as :meth:`keys`.
+
+        Values follow the same lookup rules as :meth:`values`.
+        """
         return ((k, self[k]) for k in self.keys())
 
     def haskeys(self) -> bool:
