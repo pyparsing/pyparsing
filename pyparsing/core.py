@@ -4089,6 +4089,7 @@ class GoToColumn(PositionToken):
             loc = self._skipIgnorables(instring, loc)
         while (
             loc < instrlen
+            and instring[loc] != "\n"
             and instring[loc].isspace()
             and col(loc, instring) != self.col
         ):
@@ -4101,6 +4102,8 @@ class GoToColumn(PositionToken):
         if thiscol > self.col:
             raise ParseException(instring, loc, "Text not in expected column", self)
         newloc = loc + self.col - thiscol
+        if newloc > len(instring) or instring.find("\n", loc, newloc) != -1:
+            raise ParseException(instring, loc, "Text not in expected column", self)
         ret = instring[loc:newloc]
         return newloc, ret
 

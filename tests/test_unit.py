@@ -12184,6 +12184,65 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             ):
                 result = patt.parse_string(line, parse_all=True)
 
+    def testGoToColumnStaysInLine(self):
+        for sample, column in (("12\nX", 4), ("123\nX", 5), ("123456\nX", 8)):
+            with self.subTest(sample=sample, column=column):
+                patt = pp.GoToColumn(column) + pp.Literal("X").leave_whitespace()
+                with self.assertRaisesParseException():
+                    patt.parse_string(sample, parse_all=True)
+
+    def testGoToColumnWhitespaceStaysInLine(self):
+        for sample in ("A \n    X", "A||\n    X"):
+            with self.subTest(sample=sample):
+                patt = (
+                    pp.Literal("A")
+                    + pp.GoToColumn(5).ignore("|")
+                    + pp.Literal("X").leave_whitespace()
+                )
+                with self.assertRaisesParseException():
+                    patt.parse_string(sample, parse_all=True)
+
+    def testGoToColumnRejectsPastEndOfInput(self):
+        with self.assertRaisesParseException():
+            pp.Located(pp.GoToColumn(5)).parse_string("123", parse_all=True)
+
+    def testGoToColumnBoundaries(self):
+        samples = (
+            ("X", 1, 0, False),
+            ("123 X", 5, 4, False),
+            ("   X", 4, 3, False),
+            (dedent("  123 X"), 5, 4, False),
+            ("\tX", 9, 8, False),
+            ("\tX", 2, 1, True),
+        )
+        for sample, column, expected_start, keep_tabs in samples:
+            with self.subTest(sample=sample, column=column, keep_tabs=keep_tabs):
+                patt = pp.GoToColumn(column) + pp.Located(
+                    pp.Literal("X").leave_whitespace()
+                )("field")
+                if keep_tabs:
+                    patt.parse_with_tabs()
+                result = patt.parse_string(sample, parse_all=True)
+                self.assertEqual(result.field.locn_start, expected_start)
+                self.assertEqual(result.field.value.as_list(), ["X"])
+
+        patt = (
+            pp.Literal("A")
+            + pp.GoToColumn(5).ignore("|")
+            + pp.Literal("X").leave_whitespace()
+        )
+        self.assertParseResultsEquals(
+            patt.parse_string("A|| X", parse_all=True), ["A", "", "X"]
+        )
+
+        patt = pp.Literal("A") + pp.GoToColumn(5) + pp.LineEnd()
+        self.assertParseResultsEquals(
+            patt.parse_string("A   \n", parse_all=True), ["A", "", "\n"]
+        )
+        self.assertParseResultsEquals(
+            patt.parse_string("A   ", parse_all=True), ["A", ""]
+        )
+
     def testExceptionExplainVariations(self):
         class Modifier:
             def modify_upper(self, tokens):
