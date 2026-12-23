@@ -9772,6 +9772,70 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             result, ["body", False, "Hello", "</body>"], msg="issue using make_xml_tags"
         )
 
+    def testMakeTagsDuplicateAttributes(self):
+        """test that a repeated start-tag attribute keeps its first value"""
+
+        a, a_end = pp.make_html_tags("a")
+        result = a.parse_string(
+            '<a href="https://evil.example/" href="https://trusted.example/">',
+            parse_all=True,
+        )
+        print(result.dump())
+        self.assertParseResultsEquals(
+            result,
+            ["a", ["href", "https://evil.example/"], False],
+            expected_dict={
+                "startA": {
+                    "href": "https://evil.example/",
+                    "tag": "a",
+                    "empty": False,
+                },
+                "href": "https://evil.example/",
+                "tag": "a",
+                "empty": False,
+            },
+            msg="duplicate HTML attribute did not keep the first value",
+        )
+
+        # HTML attribute names are matched caselessly, so these are duplicates too
+        div, div_end = pp.make_html_tags("div")
+        result = div.parse_string('<div CLASS="evil" class="grid">', parse_all=True)
+        self.assertEqual(
+            "evil",
+            result["class"],
+            msg="caseless duplicate HTML attribute did not keep the first value",
+        )
+
+        # with_class/with_attribute filter on the value a browser would use
+        div.set_parse_action(pp.with_class("grid"))
+        with self.assertRaisesParseException(
+            msg="with_class matched a tag whose first class attribute is not 'grid'"
+        ):
+            div.parse_string('<div class="evil" class="grid">', parse_all=True)
+
+        item, item_end = pp.make_xml_tags("item")
+        result = item.parse_string('<item name="a" name="b"/>', parse_all=True)
+        print(result.dump())
+        self.assertParseResultsEquals(
+            result,
+            ["item", ["name", "a"], True],
+            expected_dict={
+                "startItem": {"name": "a", "tag": "item", "empty": True},
+                "name": "a",
+                "tag": "item",
+                "empty": True,
+            },
+            msg="duplicate XML attribute did not keep the first value",
+        )
+
+        # distinct attributes are unaffected
+        result = a.parse_string('<a href="x" id="y" href="z">', parse_all=True)
+        self.assertEqual(
+            {"href": "x", "id": "y"},
+            {k: result[k] for k in ("href", "id")},
+            msg="distinct attributes were dropped alongside the duplicate",
+        )
+
     def testFollowedBy(self):
         expr = pp.Word(pp.alphas)("item") + pp.FollowedBy(ppc.integer("qty"))
         result = expr.parse_string("balloon 99", parse_all=False)
