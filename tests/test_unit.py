@@ -4267,6 +4267,12 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
         pr_sum = pr + pp.ParseResults(["c"])
         self.assertEqual(["a", "b", "c"], list(pr_sum))
 
+        # Adding an empty result must still produce a separate container.
+        pr_sum = pr + pp.ParseResults()
+        pr_sum.append("c")
+        self.assertEqual(["a", "b", "c"], list(pr_sum))
+        self.assertEqual(["a", "b"], list(pr))
+
         # ParseResults + non-ParseResults -> TypeError (was AttributeError)
         with self.assertRaises(
             TypeError,
