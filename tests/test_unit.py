@@ -5412,6 +5412,21 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             expected_dict={"type": "bool", "items": ["True", "True", "False"]},
         )
 
+    def testCountedArrayNegativeCount(self):
+        # a negative count from a custom int_expr is a parse failure,
+        # not a ValueError escaping parse_string
+        countedField = pp.counted_array(
+            pp.Word(pp.alphas),
+            int_expr=pp.pyparsing_common.signed_integer,
+        )
+        with self.assertRaises(pp.ParseException):
+            countedField.parse_string("-1 ab", parse_all=True)
+        # so an alternative expression still gets a chance to match
+        result = (countedField | pp.Word(pp.nums + "-")).parse_string(
+            "-1", parse_all=True
+        )
+        self.assertEqual(result.as_list(), ["-1"])
+
     def testLineStart(self):
         pass_tests = [
             """\
