@@ -6955,6 +6955,21 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
         with self.assertRaisesParseException(msg="issue with CharsNotIn min > tokens"):
             result = consonants.parse_string(tst, parse_all=True)
 
+    def testCharsNotInSingleDelimiter(self):
+        field = pp.Suppress(":") + pp.CharsNotIn("§", min=2, max=4)
+        for text, expected in [
+            (":ab§cd", "ab"),
+            (":abcde§", "abcd"),
+            (":abc", "abc"),
+        ]:
+            with self.subTest(text=text):
+                self.assertParseResultsEquals(field.parse_string(text), [expected])
+
+        for text, loc in [(":§", 1), (":a§", 2), (":a", 2)]:
+            with self.subTest(text=text):
+                with self.assertRaisesParseException(expected_msg=f"at char {loc}"):
+                    field.parse_string(text)
+
     def testParseAll(self):
         testExpr = pp.Word("A")
 

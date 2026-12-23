@@ -3976,8 +3976,13 @@ class CharsNotIn(Token):
         start = loc
         loc += 1
         maxlen = min(start + self.maxLen, len(instring))
-        while loc < maxlen and instring[loc] not in notchars:
-            loc += 1
+        if len(notchars) == 1:
+            (delimiter,) = notchars
+            end = instring.find(delimiter, loc, maxlen)
+            loc = maxlen if end == -1 else end
+        else:
+            while loc < maxlen and instring[loc] not in notchars:
+                loc += 1
 
         if loc - start < self.minLen:
             raise ParseException(instring, loc, self.errmsg, self)
