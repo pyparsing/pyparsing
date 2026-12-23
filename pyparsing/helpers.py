@@ -312,9 +312,14 @@ def one_of(
             else:
                 patt = "|".join(re.escape(sym) for sym in symbols)
 
-            # wrap with \b word break markers if defining as keywords
+            # If defining as keywords, require that the match not be
+            # immediately preceded or followed by a keyword character,
+            # matching Keyword semantics. (\b is not equivalent: it
+            # fails for symbols with non-word edges such as "c++",
+            # and $ is a keyword character but not a word character.)
             if asKeyword:
-                patt = rf"\b(?:{patt})\b"
+                keyword_chars = re.escape(Keyword.DEFAULT_KEYWORD_CHARS)
+                patt = rf"(?<![{keyword_chars}])(?:{patt})(?![{keyword_chars}])"
 
             ret = Regex(patt, flags=re_flags)
             ret.set_name(" | ".join(repr(s) for s in symbols))
