@@ -341,7 +341,7 @@ def condition_as_parse_action(
                   otherwise will raise :class:`ParseException`
 
     """
-    msg = message if message is not None else "failed user-defined condition"
+    msg = str(message) if message is not None else "failed user-defined condition"
     exc_type = ParseFatalException if fatal else ParseException
     trimmed_fn = _trim_arity(fn)
 
@@ -856,13 +856,11 @@ class ParserElement(ABC):
         """
         callDuringTry: bool = deprecate_argument(kwargs, "callDuringTry", False)
 
+        message = kwargs.get("message")
+        fatal = bool(kwargs.get("fatal", False))
         for fn in fns:
             self.parseAction.append(
-                condition_as_parse_action(
-                    fn,
-                    message=str(kwargs.get("message")),
-                    fatal=bool(kwargs.get("fatal", False)),
-                )
+                condition_as_parse_action(fn, message=message, fatal=fatal)
             )
 
         self.callDuringTry = self.callDuringTry or call_during_try or callDuringTry
