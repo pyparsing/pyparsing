@@ -188,11 +188,15 @@ class pyparsing_common:
     """
 
     @staticmethod
-    def convert_to_integer(_, __, t) -> list[int]:
+    def convert_to_integer(s, l, t) -> list[int]:
         """
         Parse action for converting parsed integers to Python int
         """
-        return [int(tt) for tt in t]
+        try:
+            return [int(tt) for tt in t]
+        except ValueError as ve:
+            # e.g. more digits than sys.get_int_max_str_digits() allows
+            raise ParseException(s, l, str(ve)) from None
 
     @staticmethod
     def convert_to_float(_, __, t) -> list[float]:
@@ -230,7 +234,14 @@ class pyparsing_common:
         )
     ).set_name("fraction")
     """fractional expression of an integer divided by an integer, converts to a float"""
-    fraction.add_parse_action(lambda tt: tt[0] / tt[-1])
+    @staticmethod
+    def _eval_fraction(s, l, t):
+        try:
+            return t[0] / t[-1]
+        except ZeroDivisionError:
+            raise ParseException(s, l, "fraction with zero denominator") from None
+
+    fraction.add_parse_action(_eval_fraction)
 
     mixed_integer = (
         fraction | signed_integer + Opt(Opt("-").suppress() + fraction)
