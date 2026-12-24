@@ -4523,6 +4523,20 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             msg="issue creating ParseResults.from _dict()",
         )
 
+    def testParseResultsFromDictPreservesEmptyMappings(self):
+        data = {"settings": {"flags": {}, "entries": []}, "metadata": {}}
+
+        result = pp.ParseResults.from_dict(data)
+
+        self.assertEqual(result.as_dict(), data)
+        self.assertIsInstance(result["metadata"], pp.ParseResults)
+        self.assertEqual(result["metadata"].as_list(), [])
+
+    def testParseResultsFromDictPreservesNamedEmptyMapping(self):
+        result = pp.ParseResults.from_dict({}, name="settings")
+
+        self.assertEqual(result.as_dict(), {"settings": {}})
+
     def testParseResultsDir(self):
         """test dir(ParseResults)"""
 
