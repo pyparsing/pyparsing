@@ -8369,6 +8369,37 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
         with self.assertRaisesParseException():
             expr.parse_string("1997-07-error", parse_all=True)
 
+    def testMappedIPv6AddressCase(self):
+        import itertools
+        import ipaddress
+
+        for prefix in itertools.product("fF", repeat=4):
+            address = "::" + "".join(prefix) + ":192.0.2.1"
+            with self.subTest(address=address):
+                self.assertEqual(
+                    ipaddress.IPv6Address(address).ipv4_mapped,
+                    ipaddress.IPv4Address("192.0.2.1"),
+                )
+                self.assertParseResultsEquals(
+                    ppc.ipv6_address.parse_string(address, parse_all=True), [address]
+                )
+                text = "address=[" + address + "]"
+                matches = list(ppc.ipv6_address.scan_string(text))
+                self.assertEqual(len(matches), 1)
+                tokens, start, end = matches[0]
+                self.assertParseResultsEquals(tokens, [address])
+                self.assertEqual(text[start:end], address)
+
+        for address in (
+            "::FFFF:256.0.2.1",
+            "::fFfF:192.0.2",
+            "::FFFF:192.0.2.1.2",
+            "::FFFF:192.0.2.1suffix",
+        ):
+            with self.subTest(invalid_address=address):
+                with self.assertRaisesParseException():
+                    ppc.ipv6_address.parse_string(address, parse_all=True)
+
     def testCommonExpressions(self):
         import ast
 
