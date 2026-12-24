@@ -969,6 +969,7 @@ class ParseResults:
         given, a nested :class:`ParseResults` will be returned.
         """
         ret = cls([])
+        ret._is_dict_context = True
         for k, v in other.items():
             if isinstance(v, Mapping):
                 ret += cls.from_dict(v, name=k)
