@@ -6121,6 +6121,21 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                 self.assertFalse(link.matches('<a data-id="123">'))
                 self.assertFalse(link.matches('<a data-id="456" rel="next">'))
 
+    def test_with_class_matches_one_of_multiple_classes(self):
+        # The class attribute is a whitespace-separated list; with_class
+        # should match if the named class is one of the listed classes.
+        for make_tags in (pp.make_html_tags, pp.make_xml_tags):
+            with self.subTest(make_tags=make_tags):
+                div, _ = make_tags("div")
+                div.add_parse_action(pp.with_class("grid"))
+
+                self.assertTrue(div.matches('<div class="grid">'))
+                self.assertTrue(div.matches('<div class="grid wide">'))
+                self.assertTrue(div.matches('<div class="wide grid">'))
+                self.assertFalse(div.matches('<div class="gridwide">'))
+                self.assertFalse(div.matches('<div class="wide">'))
+                self.assertFalse(div.matches("<div>"))
+
     def testNestedExpressions(self):
         """
         This unit test checks nested_expr in these ways:

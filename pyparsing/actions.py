@@ -249,7 +249,30 @@ def with_class(classname: str, namespace: str = "") -> ParseAction:
        1,3 2,3 1,1
     """
     classattr = f"{namespace}:class" if namespace else "class"
-    return with_attribute(**{classattr: classname})
+    if classname is with_attribute.ANY_VALUE or not classname.split():  # type: ignore [attr-defined]
+        return with_attribute(**{classattr: classname})
+
+    # The class attribute is a whitespace-separated list of class names,
+    # so match by membership in that list rather than by exact equality
+    # of the whole attribute value: class="grid wide" has the "grid"
+    # class. If classname itself contains whitespace, all of the named
+    # classes must be present.
+    required = classname.split()
+
+    def pa(s: str, l: int, tokens: ParseResults) -> None:
+        if classattr not in tokens:
+            raise ParseException(s, l, f"no matching attribute {classattr!r}")
+        present = str(tokens[classattr]).split()
+        missing = [cls for cls in required if cls not in present]
+        if missing:
+            raise ParseException(
+                s,
+                l,
+                f"attribute {classattr!r} has value {tokens[classattr]!r}, "
+                f"must include class {missing[0]!r}",
+            )
+
+    return pa
 
 
 # Compatibility synonyms
