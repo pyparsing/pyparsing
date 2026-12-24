@@ -8649,6 +8649,27 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             )
             self.assertTrue(success, "failed to parse valid fraction")
 
+        with self.subTest("ppc.fraction zero denominator raises ParseException"):
+            for expr, text in [
+                (ppc.fraction, "1/0"),
+                (ppc.fraction, "0/0"),
+                (ppc.mixed_integer, "1/0"),
+            ]:
+                with self.assertRaises(ParseException):
+                    expr.parse_string(text, parse_all=True)
+
+        with self.subTest("ppc.integer too many digits raises ParseException"):
+            # int() rejects strings longer than sys.get_int_max_str_digits()
+            max_digits = getattr(sys, "get_int_max_str_digits", lambda: 4300)()
+            too_many_digits = "1" * (max_digits + 1)
+            for expr, text in [
+                (ppc.integer, too_many_digits),
+                (ppc.signed_integer, "-" + too_many_digits),
+                (ppc.number, too_many_digits),
+            ]:
+                with self.assertRaises(ParseException):
+                    expr.parse_string(text, parse_all=True)
+
         with self.subTest("ppc.mixed_integer success run_tests"):
             success, _ = ppc.mixed_integer.run_tests(
                 """
