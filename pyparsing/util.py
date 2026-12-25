@@ -84,6 +84,13 @@ def line(loc: int, strg: str) -> str:
 
 
 class _UnboundedCache:
+    """
+    A cache with no size limit (``size`` is None).
+
+    ``get(key)`` returns the ``not_in_cache`` sentinel for a missing
+    key, so a stored None is distinguishable from an absent entry.
+    """
+
     def __init__(self):
         cache = {}
         cache_get = cache.get
@@ -105,6 +112,15 @@ class _UnboundedCache:
 
 
 class _FifoCache:
+    """
+    A cache holding at most ``size`` entries.
+
+    When a ``set`` would exceed ``size``, the oldest-inserted entries
+    are evicted first; re-setting an existing key updates its value
+    without refreshing its position. ``get(key)`` returns the
+    ``not_in_cache`` sentinel for a missing key.
+    """
+
     def __init__(self, size):
         cache = {}
         self.size = size
