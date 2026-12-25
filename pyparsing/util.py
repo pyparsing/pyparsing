@@ -84,6 +84,13 @@ def line(loc: int, strg: str) -> str:
 
 
 class _UnboundedCache:
+    """
+    A cache with no size limit (``size`` is None).
+
+    ``get(key)`` returns the ``not_in_cache`` sentinel for a missing
+    key, so a stored None is distinguishable from an absent entry.
+    """
+
     def __init__(self):
         cache = {}
         cache_get = cache.get
@@ -105,6 +112,15 @@ class _UnboundedCache:
 
 
 class _FifoCache:
+    """
+    A cache holding at most ``size`` entries.
+
+    When a ``set`` would exceed ``size``, the oldest-inserted entries
+    are evicted first; re-setting an existing key updates its value
+    without refreshing its position. ``get(key)`` returns the
+    ``not_in_cache`` sentinel for a missing key.
+    """
+
     def __init__(self, size):
         cache = {}
         self.size = size
@@ -513,6 +529,15 @@ def _to_pep8_name(s: str, _re_sub_pattern=re.compile(r"([a-z])([A-Z])")) -> str:
 def deprecate_argument(
     kwargs: dict[str, Any], arg_name: str, default_value=None, *, new_name: str = ""
 ) -> Any:
+    """
+    Resolve a deprecated keyword argument, warning if it was supplied.
+
+    If ``arg_name`` is in ``kwargs``, a ``PyparsingDeprecationWarning``
+    names its replacement (``new_name``, or the PEP 8 form of
+    ``arg_name``) and the supplied value is returned. Otherwise
+    ``kwargs[arg_name]`` is set to ``default_value`` and that default
+    is returned, so callers can read the value back from ``kwargs``.
+    """
 
     if arg_name in kwargs:
         new_name = new_name or _to_pep8_name(arg_name)
