@@ -688,11 +688,13 @@ class _NestedExpr(ParseElementEnhance):
             # 1. try ignore_expr
             if self.ignore_expr is not None:
                 try:
-                    loc, toks = self.ignore_expr._parse(
+                    next_loc, toks = self.ignore_expr._parse(
                         instring, loc, do_actions=do_actions
                     )
-                    stack[-1].extend(toks)
-                    continue
+                    if next_loc > loc:
+                        loc = next_loc
+                        stack[-1].extend(toks)
+                        continue
                 except ParseException:
                     pass
             # 2. try opener

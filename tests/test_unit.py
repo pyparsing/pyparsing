@@ -6484,6 +6484,25 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
         self.assertEqual(result[0][2].as_list(), ["inner"])
         self.assertEqual(result[0][3], "tail")
 
+    def testNestedExpressionNullableIgnoreExpr(self):
+        visited = set()
+
+        ignore = pp.Opt(pp.c_style_comment)
+        parse_ignore = ignore._parse
+
+        def check_progress(s, loc, *args, **kwargs):
+            self.assertNotIn(loc, visited, "ignore expression did not advance")
+            visited.add(loc)
+            return parse_ignore(s, loc, *args, **kwargs)
+
+        expr = pp.nested_expr(content=pp.Word(pp.alphas), ignore_expr=ignore)
+        # Bound the regression on the unfixed parser, including packrat modes.
+        with patch.object(ignore, "_parse", side_effect=check_progress):
+            result = expr.parse_string(
+                "(alpha /* keep */ beta (gamma))", parse_all=True
+            )
+        self.assertEqual(result.as_list(), [["alpha", "/* keep */", "beta", ["gamma"]]])
+
     def testNestedExpressionUnterminated(self):
         with self.assertRaisesParseException():
             pp.nested_expr("[", "]").parse_string("[outer [inner]", parse_all=True)
