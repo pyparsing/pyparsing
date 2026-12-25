@@ -1356,11 +1356,11 @@ html_comment = Regex(r"<!--[\s\S]*?-->").set_name("HTML comment")
 "Comment of the form ``<!-- ... -->``"
 
 rest_of_line = Regex(r".*").leave_whitespace().set_name("rest of line")
-dbl_slash_comment = Regex(r"//(?:\\\n|[^\n])*").set_name("// comment")
+dbl_slash_comment = Regex(r"//(?:\\\r?\n|[^\n])*").set_name("// comment")
 "Comment of the form ``// ... (to end of line)``"
 
 cpp_style_comment = Regex(
-    r"(?:/\*(?:[^*]|\*(?!/))*\*\/)|(?://(?:\\\n|[^\n])*)"
+    r"(?:/\*(?:[^*]|\*(?!/))*\*\/)|(?://(?:\\\r?\n|[^\n])*)"
 ).set_name("C++ style comment")
 "Comment of either form :class:`c_style_comment` or :class:`dbl_slash_comment`"
 

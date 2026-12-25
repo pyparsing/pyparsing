@@ -1719,6 +1719,13 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                     f"only found {test_expr} on lines {found_lines}",
                 )
 
+            with self.subTest("ignore CRLF continuation", test_expr=test_expr):
+                self.assertParseAndCheckList(
+                    pp.Word(pp.alphas)[1, ...].ignore(test_expr),
+                    "first // comment \\\r\ndisabled\r\nsecond // comment\r\nthird",
+                    ["first", "second", "third"],
+                )
+
     def testReCatastrophicBacktrackingInQuotedStringParsers(self):
         # reported by webpentest - 2016-04-28
         print(
