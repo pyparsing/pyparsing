@@ -3837,7 +3837,7 @@ class QuotedString(Token):
 
         self.errmsg = f"Expected {self.name}"
         self.mayIndexError = False
-        self._may_return_empty = True
+        self._may_return_empty = False
 
     def _generateDefaultName(self) -> str:
         if self.quote_char == self.end_quote_char and isinstance(
