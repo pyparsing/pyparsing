@@ -6175,7 +6175,19 @@ class SkipTo(ParseElementEnhance):
         ignorer_try_parse = self.ignorer.try_parse if self.ignorer.ignoreExprs else None
 
         tmploc = loc
-        while tmploc <= instrlen:
+        # Jump to a plain literal only when no intermediate position can
+        # affect the result or trigger a callback. Still parse the match below.
+        if (
+            type(self.expr) in (Literal, _SingleCharLiteral)
+            and self_failOn_canParseNext is None
+            and ignorer_try_parse is None
+            and not self.expr.callDuringTry
+            and not self.expr.failAction
+            and not self.expr.debug
+        ):
+            tmploc = instring.find(self.expr.match, loc)
+
+        while 0 <= tmploc <= instrlen:
             if self_failOn_canParseNext is not None:
                 # break if failOn expression matches
                 if self_failOn_canParseNext(instring, tmploc):

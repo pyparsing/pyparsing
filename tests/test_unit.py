@@ -1966,6 +1966,30 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                 f"srange error, srange({t!r})->'{res!r}', expected '{exp!r}'",
             )
 
+    def test_skip_to_literal(self):
+        for marker in (";", "END", "→"):
+            with self.subTest(marker=marker):
+                target = pp.Literal(marker).set_parse_action(lambda: "done")
+                expr = pp.Suppress("[") + pp.SkipTo(target, include=True)
+                for text in ("", "one\ntwo ", "x" * 2048):
+                    result = expr.parse_string("[" + text + marker, parse_all=True)
+                    self.assertEqual(result.as_list(), [text, "done"])
+                with self.assertRaises(pp.ParseException):
+                    expr.parse_string("[missing")
+
+    def test_skip_to_literal_callbacks(self):
+        target = pp.Literal("END").add_condition(
+            lambda s, loc, t: loc > 0, call_during_try=True
+        )
+        self.assertEqual(pp.SkipTo(target).parse_string("END END")[0], "END ")
+
+        failures = []
+        target = pp.Literal(":").set_fail_action(
+            lambda s, loc, expr, err: failures.append(loc)
+        )
+        self.assertEqual(pp.SkipTo(target).parse_string("abc:")[0], "abc")
+        self.assertEqual(failures, [0, 1, 2])
+
     def testSkipToParserTests(self):
         thingToFind = pp.Literal("working")
         testExpr = (
