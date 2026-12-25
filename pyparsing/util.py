@@ -529,6 +529,15 @@ def _to_pep8_name(s: str, _re_sub_pattern=re.compile(r"([a-z])([A-Z])")) -> str:
 def deprecate_argument(
     kwargs: dict[str, Any], arg_name: str, default_value=None, *, new_name: str = ""
 ) -> Any:
+    """
+    Resolve a deprecated keyword argument, warning if it was supplied.
+
+    If ``arg_name`` is in ``kwargs``, a ``PyparsingDeprecationWarning``
+    names its replacement (``new_name``, or the PEP 8 form of
+    ``arg_name``) and the supplied value is returned. Otherwise
+    ``kwargs[arg_name]`` is set to ``default_value`` and that default
+    is returned, so callers can read the value back from ``kwargs``.
+    """
 
     if arg_name in kwargs:
         new_name = new_name or _to_pep8_name(arg_name)
