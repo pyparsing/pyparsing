@@ -8195,6 +8195,33 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
         )
         self.assertParseAndCheckList(expr, "!", ["!"])
 
+    def testEachMatchesSingleQuotedStringOnce(self):
+        qs = pp.QuotedString('"')
+        self.assertFalse(qs._may_return_empty)
+
+        expr = qs & pp.Word(pp.alphas)
+        self.assertParseAndCheckList(expr, '"first" hello', ["first", "hello"])
+        self.assertParseAndCheckList(expr, 'hello "first"', ["hello", "first"])
+        self.assertParseAndCheckList(expr, '"" hello', ["", "hello"])
+
+        with self.assertRaisesParseException():
+            expr.parse_string('"first" "second" hello', parse_all=True)
+
+        named_expr = pp.QuotedString('"')("title") & pp.Word(pp.alphas)("author")
+        with self.assertRaisesParseException():
+            named_expr.parse_string('"first" "second" alice', parse_all=True)
+
+        with self.assertRaisesParseException():
+            expr.parse_string("hello", parse_all=True)
+
+    def testQuotedStringRightRecursiveValidate(self):
+        fwd = pp.Forward()
+        fwd <<= pp.QuotedString('"') + fwd | pp.QuotedString('"')
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", PyparsingDeprecationWarning)
+            fwd.validate()
+        self.assertParseAndCheckList(fwd, '"a" "b" "c"', ["a", "b", "c"])
+
     def testNestedAsDict(self):
         equals = pp.Literal("=").suppress()
         lbracket = pp.Literal("[").suppress()
