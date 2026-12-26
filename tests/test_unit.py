@@ -4176,6 +4176,21 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
         ):
             expr2 = pp.Word(pp.alphas)["2"]
 
+    def testParseResultsDeprecatedAsList(self):
+        for legacy in (True, False):
+            for current in (True, False):
+                with self.subTest(asList=legacy, aslist=current):
+                    with self.assertWarnsRegex(PyparsingDeprecationWarning, "asList"):
+                        result = pp.ParseResults(
+                            ["a", "b"], "key", asList=legacy, aslist=current
+                        )
+                    self.assertEqual(
+                        result.as_dict(), {"key": ["a"] if legacy and current else "a"}
+                    )
+
+        with self.assertWarns(PyparsingDeprecationWarning):
+            pp.ParseResults(["a"], asList=False)
+
     def testParseResultsNewEdgeCases(self):
         """test less common paths of ParseResults.__new__()"""
 
