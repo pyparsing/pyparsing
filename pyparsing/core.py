@@ -3867,6 +3867,17 @@ class QuotedString(Token):
             ret = ret[self.quote_char_len : -self.end_quote_char_len]
 
             if isinstance(ret, str_type):
+                # Avoid rebuilding plain text one character at a time.
+                if not (
+                    (self.esc_char and self.esc_char in ret)
+                    or (self.esc_quote and self.esc_quote in ret)
+                    or (
+                        self.convert_whitespace_escapes
+                        and ("\\" in ret or any(k in ret for k in self.ws_map))
+                    )
+                ):
+                    return loc, ret
+
                 # fmt: off
                 if self.convert_whitespace_escapes:
                     # as we iterate over matches in the input string,
