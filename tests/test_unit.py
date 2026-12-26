@@ -1425,6 +1425,22 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             )
             self.assertEqual(source, stripped)
 
+    def testQuotedStringUnquoteMarkers(self):
+        class CustomQuotedString(pp.QuotedString):
+            ws_map = {**pp.QuotedString.ws_map, "~n": "\n"}
+
+        expr = CustomQuotedString("'", esc_char="!", esc_quote="''", multiline=True)
+        for source, expected in [
+            ("''", ""),
+            ("'café\n東京'", "café\n東京"),
+            ("'don''t'", "don't"),
+            ("'a!!b'", "a!b"),
+            (r"'a\x20b'", "a b"),
+            ("'a~nb'", "a\nb"),
+        ]:
+            with self.subTest(source=source):
+                self.assertEqual(expr.parse_string(source, parse_all=True)[0], expected)
+
     def testQuotedStringUnquotesAndConvertWhitespaceEscapes(self):
         # test for Issue #474
         # fmt: off
