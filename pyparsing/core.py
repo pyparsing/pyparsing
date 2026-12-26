@@ -801,12 +801,13 @@ class ParserElement(ABC):
 
         if list(fns) == [None]:
             self.parseAction.clear()
+            self.callDuringTry = False
             return self
 
         if not all(callable(fn) for fn in fns):
             raise TypeError("parse actions must be callable")
         self.parseAction[:] = [_trim_arity(fn) for fn in fns]
-        self.callDuringTry = self.callDuringTry or call_during_try or callDuringTry
+        self.callDuringTry = call_during_try or callDuringTry
 
         return self
 

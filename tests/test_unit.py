@@ -7950,6 +7950,37 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
 
         K()
 
+    def testReplacingParseActionsDoesNotRunOnLosingAlternative(self):
+        for mode in ("replace", "clear_then_add", "explicit_trial"):
+            with self.subTest(mode=mode):
+                calls = []
+
+                def record_action(tokens):
+                    calls.append(tokens[0])
+
+                short = pp.Literal("a").set_parse_action(
+                    lambda: None, call_during_try=True
+                )
+                if mode == "clear_then_add":
+                    short.set_parse_action(None)
+                    short.add_parse_action(record_action)
+                elif mode == "explicit_trial":
+                    short.set_parse_action(record_action, call_during_try=True)
+                else:
+                    short.set_parse_action(record_action)
+
+                choice = short ^ pp.Literal("ab")
+                self.assertEqual(
+                    choice.parse_string("ab", parse_all=True).as_list(), ["ab"]
+                )
+                self.assertEqual(calls, ["a"] if mode == "explicit_trial" else [])
+
+                calls.clear()
+                self.assertEqual(
+                    short.parse_string("a", parse_all=True).as_list(), ["a"]
+                )
+                self.assertEqual(calls, ["a"])
+
     def testClearParseActions(self):
         realnum = ppc.real()
         self.assertEqual(
