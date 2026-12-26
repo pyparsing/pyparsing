@@ -5987,6 +5987,21 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
         except pp.ParseException as exc:
             self.assertEqual(2, len(traceback.extract_tb(exc.__traceback__)))
 
+    def testCachedExceptionsReleaseCallersLocals(self):
+        import gc
+        import weakref
+
+        def parse():
+            local = pp.Empty()
+            # Forward is needed to use the left recursion memo
+            num = pp.Forward(pp.Word(pp.nums))
+            (num | num | pp.Word(pp.alphas)).parse_string("abc")
+            return weakref.ref(local)
+
+        local_ref = parse()
+        gc.collect()
+        self.assertIsNone(local_ref())
+
     def testParseResultsDel(self):
         grammar = pp.OneOrMore(pp.Word(pp.nums))("ints") + pp.OneOrMore(
             pp.Word(pp.alphas)

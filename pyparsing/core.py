@@ -1141,7 +1141,8 @@ class ParserElement(ABC):
                             )
                         except TypeError:
                             pass
-                    raise value.with_traceback(None)
+                    # raise a copy, a traceback on the cached one would keep the callers' locals alive
+                    raise value.__class__(*value.args)
 
                 value = cast(tuple[int, ParseResults, int], value)
                 loc_, result, endloc = value[0], value[1].copy(), value[2]
@@ -6379,7 +6380,7 @@ class Forward(ParseElementEnhance):
                 # we are parsing at a specific recursion expansion - use it as-is
                 prev_loc, prev_result = memo[loc, self, do_actions]
                 if isinstance(prev_result, Exception):
-                    raise prev_result
+                    raise copy.copy(prev_result)
                 return prev_loc, prev_result.copy()
             except KeyError:
                 act_key = (loc, self, True)
