@@ -1521,7 +1521,7 @@ Customization
 -------------
 You can customize the resulting diagram in a few ways.
 To do so, run ``pyparsing.diagrams.to_railroad`` to convert your grammar into a form understood by the
-`railroad-diagrams <https://github.com/tabatkins/railroad-diagrams/blob/gh-pages/README-py.md>`_ module, and
+`railroad-diagrams <https://github.com/tabatkins/railroad-diagrams/blob/main/python/README.md>`_ module, and
 then ``pyparsing.diagrams.railroad_to_html`` to convert that into an HTML document. For example::
 
     from pyparsing.diagram import to_railroad, railroad_to_html
@@ -1534,7 +1534,7 @@ This will result in the railroad diagram being written to ``output.html``
 
 You can then pass in additional keyword arguments to ``pyparsing.diagrams.to_railroad``, which will be passed
 into the ``Diagram()`` constructor of the underlying library,
-`as explained here <https://github.com/tabatkins/railroad-diagrams/blob/gh-pages/README-py.md#diagrams>`_.
+`as explained here <https://github.com/tabatkins/railroad-diagrams/blob/main/python/README.md#diagrams>`_.
 
 In addition, you can edit global options in the underlying library, by editing constants::
 
@@ -1544,7 +1544,7 @@ In addition, you can edit global options in the underlying library, by editing c
     railroad.DIAGRAM_CLASS = "my-custom-class"
     my_railroad = to_railroad(my_grammar)
 
-These options `are documented here <https://github.com/tabatkins/railroad-diagrams/blob/gh-pages/README-py.md#options>`_.
+These options `are documented here <https://github.com/tabatkins/railroad-diagrams/blob/main/python/README.md#options>`_.
 
 Finally, you can edit the HTML produced by ``pyparsing.diagrams.railroad_to_html`` by passing in certain keyword
 arguments that will be used in the HTML template. Currently, these are:
