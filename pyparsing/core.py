@@ -6156,7 +6156,7 @@ class SkipTo(ParseElementEnhance):
         if self.ignoreExpr:
             self.ignorer.ignore(self.ignoreExpr)
 
-    def ignore(self, expr):
+    def ignore(self, expr) -> ParserElement:
         """
         Define expression to be ignored (e.g., comments) while doing pattern
         matching; may be called repeatedly, to define multiple comment or other
@@ -6164,6 +6164,7 @@ class SkipTo(ParseElementEnhance):
         """
         super().ignore(expr)
         self._update_ignorer()
+        return self
 
     def parseImpl(self, instring, loc, do_actions=True):
         startloc = loc
