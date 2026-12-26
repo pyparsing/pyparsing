@@ -199,9 +199,10 @@ class ParseResults:
         isinstance=isinstance,
         **kwargs,
     ) -> None:
-        asList = deprecate_argument(kwargs, "asList", True, new_name="aslist")
-
-        asList = asList and aslist
+        if "asList" in kwargs:
+            aslist = (
+                deprecate_argument(kwargs, "asList", True, new_name="aslist") and aslist
+            )
         self._tokdict: dict[str, list[_ParseResultsWithOffset]]
 
         if name is None or name == "":
@@ -221,7 +222,7 @@ class ParseResults:
         if isinstance(toklist, (str_type, type)):
             toklist = [toklist]
 
-        if asList:
+        if aslist:
             if isinstance(toklist, ParseResults):
                 self[name] = _ParseResultsWithOffset(ParseResults(toklist._toklist), 0)
             else:
