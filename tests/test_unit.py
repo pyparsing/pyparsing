@@ -2163,6 +2163,27 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
         # pyparsing 3.1.0 -> ['*', '', '*']
         self.assertParseAndCheckList(expr, "*a_*_a*", ["*", "a_*_a", "*"])
 
+    def testSkipToIgnoreReturnsSelf(self):
+        skip_expr = pp.SkipTo("END")
+        returned = skip_expr.ignore(pp.c_style_comment)
+        self.assertIs(returned, skip_expr)
+        self.assertParseAndCheckList(
+            returned + "END",
+            "abc /* END */ def END",
+            ["abc /* END */ def ", "END"],
+        )
+
+        chained = (
+            "START"
+            + pp.SkipTo("END").ignore(pp.c_style_comment).ignore(pp.quoted_string)
+            + "END"
+        )
+        self.assertParseAndCheckList(
+            chained,
+            'START abc /* END */ "END" def END',
+            ["START", 'abc /* END */ "END" def ', "END"],
+        )
+
     def testEllipsisRepetition(self):
         word = pp.Word(pp.alphas).set_name("word")
         num = pp.Word(pp.nums).set_name("num")
