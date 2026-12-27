@@ -2134,6 +2134,32 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             {"_skipped": ["red ", "456 "]},
         )
 
+    def testSkipToFailOn(self):
+        # SkipTo must not match when fail_on matches before the target expression
+        skip_to_end = pp.SkipTo(pp.Literal("end"), fail_on="BAD")
+
+        self.assertEqual(["xx yy "], skip_to_end.parse_string("xx yy end").as_list())
+
+        with self.assertRaisesParseException():
+            skip_to_end.parse_string("xx BAD yy end")
+
+        # the guarded alternative must not win when fail_on matches, so that a
+        # following alternative gets its chance
+        same_line = pp.SkipTo(";", fail_on=pp.LineEnd())("inline")
+        spanning = pp.Regex(r"(?s).*?;")("spanning")
+        value = same_line | spanning
+
+        self.assertEqual({"inline": "a"}, value.parse_string("a;").as_dict())
+        self.assertEqual({"spanning": "a\nb;"}, value.parse_string("a\nb;").as_dict())
+
+        # include=True behaves the same way
+        skip_and_take = pp.SkipTo(pp.Literal("end"), include=True, fail_on="BAD")
+
+        self.assertParseAndCheckList(skip_and_take, "xx yy end", ["xx yy ", "end"])
+
+        with self.assertRaisesParseException():
+            skip_and_take.parse_string("xx BAD yy end")
+
     def testSkipToPreParseIgnoreExprs(self):
         # added to verify fix to Issue #475
         from pyparsing import Word, alphanums, python_style_comment
