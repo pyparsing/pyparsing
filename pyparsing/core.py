@@ -986,7 +986,9 @@ class ParserElement(ABC):
                             raise exc from parse_action_exc
 
                         if tokens is not None and tokens is not ret_tokens:
-                            if isinstance(tokens, (ParseResults, list)) or tokens == ():
+                            if isinstance(tokens, (ParseResults, list)) or (
+                                isinstance(tokens, tuple) and not tokens
+                            ):
                                 ret_tokens = ParseResults(
                                     tokens,
                                     self.resultsName,
@@ -1017,7 +1019,9 @@ class ParserElement(ABC):
                         raise exc from parse_action_exc
 
                     if tokens is not None and tokens is not ret_tokens:
-                        if isinstance(tokens, (ParseResults, list)) or tokens == ():
+                        if isinstance(tokens, (ParseResults, list)) or (
+                            isinstance(tokens, tuple) and not tokens
+                        ):
                             ret_tokens = ParseResults(
                                 tokens,
                                 self.resultsName,

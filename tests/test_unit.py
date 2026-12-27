@@ -3709,6 +3709,35 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                 result = expr.parse_string("")
                 self.assertNotIn("name", result)
 
+    def testParseActionReturningArrayLikeValue(self):
+        # array types such as numpy.ndarray compare elementwise: "==" either
+        # raises, or returns an array that raises when it is used as a bool
+        class ArrayLike:
+            def __bool__(self):
+                raise ValueError("truth value of an array is ambiguous")
+
+        class EqRaises(ArrayLike):
+            def __eq__(self, other):
+                raise ValueError("operands could not be broadcast together")
+
+        class EqReturnsArray(ArrayLike):
+            def __eq__(self, other):
+                return self
+
+        for array_type in (EqRaises, EqReturnsArray):
+            test_value = array_type()
+            for debug in (False, True):
+                with self.subTest(array_type=array_type.__name__, debug=debug):
+                    expr = pp.Empty().add_parse_action(lambda: test_value)
+                    expr.set_debug(debug)
+                    result = expr.parse_string("")
+                    self.assertEqual(1, len(result))
+                    self.assertIs(test_value, result[0])
+
+                    result = expr("name").parse_string("")
+                    self.assertIs(test_value, result[0])
+                    self.assertIs(test_value, result["name"])
+
     def testParseActionReturningList(self):
         # a returned list still spreads into the token list, so the results name
         # gets its first element - unchanged by #640, see Issue #401
