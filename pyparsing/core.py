@@ -5059,6 +5059,7 @@ class Each(ParseExpression):
         self.multioptionals: list[ParserElement] = []
         self.multirequired: list[ParserElement] = []
         self.multimax_counts: dict[int, typing.Optional[int]] = {}
+        self.multistop_exprs: dict[int, ParserElement] = {}
         self.required: list[ParserElement] = []
 
     def __iand__(self, other):
@@ -5103,6 +5104,11 @@ class Each(ParseExpression):
                 id(child): wrapper.max_count
                 for wrapper, child in zip(multiple_exprs, self.multioptionals)
             }
+            self.multistop_exprs = {
+                id(child): wrapper.not_ender
+                for wrapper, child in zip(multiple_exprs, self.multioptionals)
+                if wrapper.not_ender is not None
+            }
             self.required = [
                 e for e in self.exprs if not isinstance(e, (Opt, ZeroOrMore, OneOrMore))
             ]
@@ -5135,6 +5141,10 @@ class Each(ParseExpression):
                     failed.append(e)
                     continue
                 try:
+                    # Match the repetition's sentinel before its individual child,
+                    # just as _MultipleMatch does when parsed outside Each.
+                    if (not_ender := self.multistop_exprs.get(multi_id)) is not None:
+                        not_ender.try_parse(instring, tmpLoc)
                     tmpLoc = e.try_parse(instring, tmpLoc, raise_fatal=True)
                 except ParseFatalException as pfe:
                     pfe.__traceback__ = None

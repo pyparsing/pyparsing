@@ -7374,6 +7374,66 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                 result = spec.parse_string(test, parse_all=True)
                 self.assertParseResultsEquals(result, expected_dict=expected_dict)
 
+    def testEachWithStopOn(self):
+        end = pp.Keyword("END")
+        word = pp.Word(pp.alphas)
+        for repeat in (pp.ZeroOrMore, pp.OneOrMore):
+            for maximum in (None, 2):
+                parser = (repeat(word, stop_on=end, max=maximum)("words") & ":") + end
+                for text in (
+                    ": hello world END",
+                    "hello : world END",
+                    "hello world : END",
+                ):
+                    with self.subTest(repeat=repeat, maximum=maximum, text=text):
+                        result = parser.parse_string(text, parse_all=True)
+                        self.assertEqual(result.as_list(), text.split())
+                        self.assertEqual(result.words.as_list(), ["hello", "world"])
+                with self.subTest(repeat=repeat, maximum=maximum, text=": END"):
+                    if repeat is pp.OneOrMore:
+                        with self.assertRaises(pp.ParseException):
+                            parser.parse_string(": END", parse_all=True)
+                    else:
+                        self.assertEqual(
+                            parser.parse_string(": END", parse_all=True).as_list(),
+                            [":", "END"],
+                        )
+                with self.subTest(
+                    repeat=repeat, maximum=maximum, text=": hello END END"
+                ):
+                    with self.assertRaises(pp.ParseException):
+                        parser.parse_string(": hello END END", parse_all=True)
+
+    def testEachWithStopOnAndNamedGroups(self):
+        end = pp.Keyword("END") + "=" + ppc.integer
+        field = pp.Group(
+            pp.Word(pp.alphas)("name") + pp.Suppress("=") + ppc.integer("value")
+        )
+        options = pp.Keyword("OPTIONS")("flag")
+        parser = (pp.OneOrMore(field, stop_on=end)("fields") & options) + pp.Group(end)(
+            "terminator"
+        )
+
+        for text in (
+            "a=1 OPTIONS b=2 END=0",
+            "OPTIONS a=1 b=2 END=0",
+            "a=1 b=2 OPTIONS END=0",
+        ):
+            with self.subTest(text=text):
+                result = parser.parse_string(text, parse_all=True)
+                self.assertEqual(result.flag, "OPTIONS")
+                self.assertEqual(result.fields.as_list(), [["a", 1], ["b", 2]])
+                self.assertEqual(result.fields[0].name, "a")
+                self.assertEqual(result.fields[1].value, 2)
+                self.assertEqual(result.terminator.as_list(), ["END", "=", 0])
+
+        # Unrestricted repetition can still match END when no sentinel is given.
+        ordinary = pp.OneOrMore(pp.Word(pp.alphas))("words") & options
+        self.assertEqual(
+            ordinary.parse_string("OPTIONS hello END", parse_all=True).words.as_list(),
+            ["hello", "END"],
+        )
+
     def testEachWithBoundedMultipleMatch(self):
         for repeat, minimum in ((pp.ZeroOrMore, 0), (pp.OneOrMore, 1)):
             for maximum in (1, 2, 3):
@@ -8126,6 +8186,7 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             "multioptionals",
             "multirequired",
             "multimax_counts",
+            "multistop_exprs",
             "required",
         ):
             attr = getattr(expr, attr_name)
