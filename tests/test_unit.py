@@ -8864,6 +8864,16 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
 
         self.assertParseAndCheckDict(ppc.url, sample_url, expected, verbose=True)
 
+    def testCommonUrlIPv4LastOctet(self):
+        for octet in (1, 99, 100, 199, 200, 249, 250, 254):
+            with self.subTest(octet=octet):
+                host = f"142.42.1.{octet}"
+                url = f"http://{host}:8080/path"
+                result = ppc.url.parse_string(url, parse_all=True)
+                self.assertEqual(result.host, host)
+                self.assertEqual(result.port, "8080")
+                self.assertEqual(result.path, "/path")
+
     def testCommonUrlExprs(self):
         def extract_parts(s, split=" "):
             return [[_.strip(split)] for _ in s.strip(split).split(split)]
