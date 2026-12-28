@@ -1509,6 +1509,65 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                 result = qs_expr.parse_string(test_string)
                 self.assertEqual(expected, result[0])
 
+    def testQuotedStringEscapesRequireEscChar(self):
+        # escape sequences in quoted string content are introduced by esc_char,
+        # so a QuotedString with no esc_char has no escape mechanism at all, and
+        # one with a different esc_char uses that character
+        # fmt: off
+        backslash = chr(92)
+        windows_path = f"C:{backslash}new{backslash}table.dat"
+        escape_bodies = [
+            f"{backslash}t", f"{backslash}n", f"{backslash}f", f"{backslash}r",
+            f"{backslash}0", f"{backslash}101", f"{backslash}x41",
+            f"{backslash}u0041", windows_path,
+        ]
+        # fmt: on
+
+        # no esc_char - nothing in the content is an escape
+        no_esc_quoted_string = pp.QuotedString('"')
+        for body in escape_bodies:
+            with self.subTest(esc_char=None, body=body):
+                self.assertEqual(
+                    body, no_esc_quoted_string.parse_string(f'"{body}"')[0]
+                )
+
+        # esc_char that is not a backslash - a backslash is just content, and
+        # the escapes are written with the given esc_char
+        hat_esc_quoted_string = pp.QuotedString('"', esc_char="^")
+        for body in escape_bodies:
+            with self.subTest(esc_char="^", body=body):
+                self.assertEqual(
+                    body, hat_esc_quoted_string.parse_string(f'"{body}"')[0]
+                )
+        for body, expected in (
+            ("a^tb", "a\tb"),
+            ("a^nb", "a\nb"),
+            ("a^101b", "aAb"),
+            ("a^x41b", "aAb"),
+            ("a^u0041b", "aAb"),
+            ("a^^b", "a^b"),
+        ):
+            with self.subTest(esc_char="^", body=body):
+                self.assertEqual(
+                    expected, hat_esc_quoted_string.parse_string(f'"{body}"')[0]
+                )
+
+        # a backslash esc_char still translates all of the escapes
+        backslash_esc_quoted_string = pp.QuotedString('"', esc_char=backslash)
+        for body, expected in (
+            (f"a{backslash}tb", "a\tb"),
+            (f"a{backslash}nb", "a\nb"),
+            (f"a{backslash}0b", "a\x00b"),
+            (f"a{backslash}101b", "aAb"),
+            (f"a{backslash}x41b", "aAb"),
+            (f"a{backslash}u0041b", "aAb"),
+        ):
+            with self.subTest(esc_char=backslash, body=body):
+                self.assertEqual(
+                    expected,
+                    backslash_esc_quoted_string.parse_string(f'"{body}"')[0],
+                )
+
     def testPythonQuotedStrings(self):
         # fmt: off
         success1, _ = pp.python_quoted_string.run_tests([
