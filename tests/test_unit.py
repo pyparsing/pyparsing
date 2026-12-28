@@ -6721,6 +6721,16 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                     ["A1234567890"[:exarg]],
                 )
 
+    def testWordRejectsNegativeLengths(self):
+        for kwargs in ({"max": -1}, {"exact": -1}):
+            with self.subTest(**kwargs):
+                with self.assertRaises(ValueError):
+                    pp.Word("abc", **kwargs)
+
+        self.assertParseAndCheckList(
+            pp.Word("abc", max=0, exact=0), "abcabc", ["abcabc"]
+        )
+
     def testWordMaxIndependentOfWhitespaceInCharset(self):
         # A Word constructed with an explicit `max` uses an internal regex
         # fast-path only when its character set contains no space; otherwise
