@@ -3201,8 +3201,9 @@ class Word(Token):
         # any string of non-whitespace characters, except for ','
         csv_value = Word(printables, exclude_chars=",")
 
-    :raises ValueError: If ``min`` and ``max`` are both specified
-                        and the test ``min <= max`` fails.
+    :raises ValueError: If ``max`` or ``exact`` is negative, or if ``min``
+                        and ``max`` are both specified and the test
+                        ``min <= max`` fails.
 
     .. versionchanged:: 3.1.0
        Raises :exc:`ValueError` if ``min`` > ``max``.
@@ -3258,6 +3259,10 @@ class Word(Token):
             raise ValueError(
                 "cannot specify a minimum length < 1; use Opt(Word()) if zero-length word is permitted"
             )
+        if max < 0:
+            raise ValueError(f"cannot specify a negative max length ({max})")
+        if exact < 0:
+            raise ValueError(f"cannot specify a negative exact length ({exact})")
 
         if self.maxSpecified and min > max:
             raise ValueError(
