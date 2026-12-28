@@ -3694,7 +3694,9 @@ class QuotedString(Token):
       (default= ``True``)
 
     .. caution:: ``convert_whitespace_escapes`` has no effect if
-       ``unquote_results`` is ``False``.
+       ``unquote_results`` is ``False``, or if no ``esc_char`` is given -
+       the escape sequences it translates are the ones written with
+       ``esc_char``.
 
     Example:
 
@@ -3812,18 +3814,33 @@ class QuotedString(Token):
         )
 
         if self.unquote_results:
+            # escape sequences are introduced by esc_char; with no esc_char the
+            # content has no escape mechanism, so none of these groups can match
+            if self.has_esc_char:
+                esc = re.escape(self.esc_char)
+                ws_escapes = "|".join(f"{esc}{k[1:]}" for k in self.ws_map)
+                numeric_escapes = (
+                    f"{esc}[0-7]{{3}}|{esc}0"
+                    f"|{esc}x[0-9a-fA-F]{{2}}|{esc}u[0-9a-fA-F]{{4}}"
+                )
+                esc_char_escapes = f"{esc}."
+            else:
+                ws_escapes = numeric_escapes = esc_char_escapes = "(?!)"
+            self.ws_escape_map = {
+                f"{self.esc_char}{k[1:]}": v for k, v in self.ws_map.items()
+            }
             if self.convert_whitespace_escapes:
                 self.unquote_scan_re = re.compile(
-                    rf"({'|'.join(re.escape(k) for k in self.ws_map)})"
-                    rf"|(\\[0-7]{{3}}|\\0|\\x[0-9a-fA-F]{{2}}|\\u[0-9a-fA-F]{{4}})"
-                    rf"|({re.escape(self.esc_char)}.)"
-                    rf"|(\n|.)",
+                    f"({ws_escapes})"
+                    f"|({numeric_escapes})"
+                    f"|({esc_char_escapes})"
+                    r"|(\n|.)",
                     flags=self.re_flags,
                 )
             else:
                 self.unquote_scan_re = re.compile(
-                    rf"({re.escape(self.esc_char)}.)"
-                    rf"|(\n|.)",
+                    f"({esc_char_escapes})"
+                    r"|(\n|.)",
                     flags=self.re_flags
                 )
         # fmt: on
@@ -3873,8 +3890,8 @@ class QuotedString(Token):
                     # collect from whichever match group of the unquote_scan_re
                     # regex matches (only 1 group will match at any given time)
                     ret = "".join(
-                        # match group 1 matches \t, \n, etc.
-                        self.ws_map[g] if (g := match[1])
+                        # match group 1 matches the esc_char forms of \t, \n, etc.
+                        self.ws_escape_map[g] if (g := match[1])
                         # match group 2 matches escaped octal, null, hex, and Unicode
                         # sequences
                         else _convert_escaped_numerics_to_char(g[1:]) if (g := match[2])
