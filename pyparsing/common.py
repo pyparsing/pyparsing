@@ -495,7 +495,7 @@ class pyparsing_common:
         # (first & last IP address of each class)
         r"(?:[1-9]\d?|1\d\d|2[01]\d|22[0-3])"
         r"(?:\.(?:1?\d{1,2}|2[0-4]\d|25[0-5])){2}"
-        r"(?:\.(?:[1-9]\d?|1\d\d|2[0-4]\d|25[0-4]))"
+        r"(?:\.(?:1\d\d|2[0-4]\d|25[0-4]|[1-9]\d?))"
         r"|"
         # host & domain names, may end with dot
         # can be replaced by a shortest alternative
