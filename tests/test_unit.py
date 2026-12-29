@@ -2578,6 +2578,38 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
 
         self.assertParseResultsEquals(testVal, expected_list=expected)
 
+    def testRecursiveWhitespaceCopiesEachChildOnce(self):
+        class CountingWord(pp.Word):
+            def copy(self):
+                nonlocal copies
+                copies += 1
+                return super().copy()
+
+        shared = pp.Literal("a") + CountingWord("b")
+        expr = pp.Group(shared | "c")
+
+        copies = 0
+        expr.leave_whitespace()
+        self.assertEqual(copies, 1)
+        with self.assertRaisesParseException():
+            expr.parse_string("a b")
+        self.assertEqual(shared.parse_string("a b").as_list(), ["a", "b"])
+
+        copies = 0
+        expr.ignore_whitespace()
+        self.assertEqual(copies, 1)
+        self.assertEqual(expr.parse_string("a b").as_list(), [["a", "b"]])
+
+    def testRecursiveWhitespacePreservesCustomCopies(self):
+        class CustomAnd(pp.And):
+            def copy(self):
+                return super().copy().set_name("copied")
+
+        pair = CustomAnd(["a", "b"])
+        expr = pp.Group(pair).leave_whitespace()
+        self.assertEqual(expr.expr.name, "copied")
+        self.assertEqual(pair.parse_string("a b").as_list(), ["a", "b"])
+
     def testRepeaterRecursiveWhitespace(self):
         """test match_previous_expr with recursive whitespace"""
 
