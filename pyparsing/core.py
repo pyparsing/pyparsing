@@ -1985,6 +1985,9 @@ class ParserElement(ABC):
         """
         return Suppress(self)
 
+    def _copy_for_whitespace(self) -> ParserElement:
+        return self.copy()
+
     def ignore_whitespace(self, recursive: bool = True) -> ParserElement:
         """
         Enables the skipping of whitespace before matching the characters in the
@@ -4363,6 +4366,18 @@ class ParseExpression(ParserElement):
         self._defaultName = None
         return self
 
+    def _copy_for_whitespace(self) -> ParserElement:
+        # Recursive whitespace changes copy each child themselves. Copying
+        # the whole subtree here would repeat that work at every level.
+        cls = type(self)
+        if (
+            cls.copy is ParseExpression.copy
+            and cls.leave_whitespace is ParseExpression.leave_whitespace
+            and cls.ignore_whitespace is ParseExpression.ignore_whitespace
+        ):
+            return super().copy()
+        return self.copy()
+
     def leave_whitespace(self, recursive: bool = True) -> ParserElement:
         """
         Extends ``leave_whitespace`` defined in base class, and also invokes ``leave_whitespace`` on
@@ -4371,7 +4386,7 @@ class ParseExpression(ParserElement):
         super().leave_whitespace(recursive)
 
         if recursive:
-            self.exprs = [e.copy() for e in self.exprs]
+            self.exprs = [e._copy_for_whitespace() for e in self.exprs]
             for e in self.exprs:
                 e.leave_whitespace(recursive)
         return self
@@ -4383,7 +4398,7 @@ class ParseExpression(ParserElement):
         """
         super().ignore_whitespace(recursive)
         if recursive:
-            self.exprs = [e.copy() for e in self.exprs]
+            self.exprs = [e._copy_for_whitespace() for e in self.exprs]
             for e in self.exprs:
                 e.ignore_whitespace(recursive)
         return self
@@ -5246,7 +5261,7 @@ class ParseElementEnhance(ParserElement):
 
         if recursive:
             if self.expr is not None:
-                self.expr = self.expr.copy()
+                self.expr = self.expr._copy_for_whitespace()
                 self.expr.leave_whitespace(recursive)
         return self
 
@@ -5259,7 +5274,7 @@ class ParseElementEnhance(ParserElement):
 
         if recursive:
             if self.expr is not None:
-                self.expr = self.expr.copy()
+                self.expr = self.expr._copy_for_whitespace()
                 self.expr.ignore_whitespace(recursive)
         return self
 
