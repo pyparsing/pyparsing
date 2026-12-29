@@ -6251,6 +6251,26 @@ class Forward(ParseElementEnhance):
     parser created using :class:`Forward`.
     """
 
+    class _RecursionFrame:
+        __slots__ = ("expr", "loc", "do_actions", "recursive", "depends_on_outer")
+
+        def __init__(self, expr: Forward, loc: int, do_actions: bool) -> None:
+            self.expr = expr
+            self.loc = loc
+            self.do_actions = do_actions
+            self.recursive = False
+            self.depends_on_outer = False
+
+    _recursion_stack: list[_RecursionFrame] = []
+
+    @staticmethod
+    def _copy_recursion_result(tokens: ParseResults) -> ParseResults:
+        # Keep the result subclass and Dict context. copy.copy shares the
+        # positional token list, which FollowedBy clears after a match.
+        result = copy.copy(tokens)
+        result._toklist = result._toklist[:]
+        return result
+
     def __init__(
         self, other: typing.Optional[Union[ParserElement, str]] = None
     ) -> None:
@@ -6374,18 +6394,37 @@ class Forward(ParseElementEnhance):
         # we expand using `do_actions=False` and only run `do_actions=True` if the next
         # recursion level is acceptable.
         with ParserElement.recursion_lock:
-            memo = ParserElement.recursion_memos
+            memo = cast(Union[_LRUMemo, _UnboundedMemo], ParserElement.recursion_memos)
+            stack = Forward._recursion_stack
             try:
-                # we are parsing at a specific recursion expansion - use it as-is
                 prev_loc, prev_result = memo[loc, self, do_actions]
+            except KeyError:
+                pass
+            else:
+                # A -> B -> ... -> A. Every intervening Forward depends on
+                # A's current seed, even if the seed is a failed match.
+                for i in range(len(stack) - 1, -1, -1):
+                    seed = stack[i]
+                    if (
+                        seed.expr is self
+                        and seed.loc == loc
+                        and (seed.do_actions or not do_actions)
+                    ):
+                        seed.recursive = True
+                        for inner in stack[i + 1 :]:
+                            inner.depends_on_outer = True
+                        break
                 if isinstance(prev_result, Exception):
                     raise prev_result
-                return prev_loc, prev_result.copy()
-            except KeyError:
-                act_key = (loc, self, True)
-                peek_key = (loc, self, False)
-                # we are searching for the best recursion expansion - keep on improving
-                # both `do_actions` cases must be tracked separately here!
+                return prev_loc, self._copy_recursion_result(prev_result)
+
+            act_key = (loc, self, True)
+            peek_key = (loc, self, False)
+            frame = Forward._RecursionFrame(self, loc, do_actions)
+            complete = False
+            stack.append(frame)
+            try:
+                # Track the matches with and without actions separately.
                 prev_loc, prev_peek = memo[peek_key] = (
                     loc - 1,
                     ParseException(
@@ -6398,28 +6437,48 @@ class Forward(ParseElementEnhance):
                     try:
                         new_loc, new_peek = super().parseImpl(instring, loc, False)
                     except ParseException:
-                        # we failed before getting any match - do not hide the error
+                        # We failed before getting any match - do not hide the error.
                         if isinstance(prev_peek, Exception):
                             raise
-                        new_loc, new_peek = prev_loc, prev_peek
-                    # the match did not get better: we are done
+                        break
                     if new_loc <= prev_loc:
-                        if do_actions:
-                            # replace the match for do_actions=False as well,
-                            # in case the action did backtrack
-                            prev_loc, prev_result = memo[peek_key] = memo[act_key]
-                            del memo[peek_key], memo[act_key]
-                            return prev_loc, copy.copy(prev_result)
-                        del memo[peek_key]
-                        return prev_loc, copy.copy(prev_peek)
-                    # the match did get better: see if we can improve further
+                        break
                     if do_actions:
-                        try:
-                            memo[act_key] = super().parseImpl(instring, loc, True)
-                        except ParseException as e:
-                            memo[peek_key] = memo[act_key] = (new_loc, e)
-                            raise
+                        memo[act_key] = super().parseImpl(instring, loc, True)
                     prev_loc, prev_peek = memo[peek_key] = new_loc, new_peek
+                    # A wrapper that only read an outer seed cannot grow
+                    # until that seed changes. Retrying here would double
+                    # the work for every intermediate Forward.
+                    if frame.depends_on_outer and not frame.recursive:
+                        break
+                if do_actions:
+                    # The action may have backtracked during the match.
+                    prev_loc, prev_peek = memo[peek_key] = memo[act_key]
+                complete = True
+                return prev_loc, self._copy_recursion_result(
+                    cast(ParseResults, prev_peek)
+                )
+            except ParseException as exc:
+                # A mismatch is also a completed result. Remember the real
+                # failure, not the initial "without base case" placeholder.
+                failure = (loc - 1, ParseException._from_exception(exc))
+                memo[peek_key] = failure
+                if do_actions:
+                    memo[act_key] = failure
+                complete = True
+                raise
+            finally:
+                stack.pop()
+                # Never reuse an unfinished seed or a result that could change
+                # when an enclosing seed grows. Keep independent matches cached.
+                if not complete or frame.depends_on_outer:
+                    memo.discard(peek_key)
+                    if do_actions:
+                        memo.discard(act_key)
+                else:
+                    del memo[peek_key]
+                    if do_actions:
+                        del memo[act_key]
 
     def leave_whitespace(self, recursive: bool = True) -> ParserElement:
         """
