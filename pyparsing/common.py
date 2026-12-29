@@ -390,9 +390,9 @@ class pyparsing_common:
         Invalid dates will raise a :class:`ParseException` with the
         error message indicating the invalid date fields.
         """
-        year = int(t.year.lstrip("0") or 0)
-        month = int(t.month or 1)
-        day = int(t.day or 1)
+        year = int(t.year or 0)
+        month = 1 if t.month in (None, "") else int(t.month)
+        day = 1 if t.day in (None, "") else int(t.day)
         hour = int(t.hour or 0)
         minute = int(t.minute or 0)
         second = float(t.second or 0)

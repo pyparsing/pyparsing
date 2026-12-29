@@ -1,11 +1,13 @@
 # util.py
 import contextlib
 import re
+from collections.abc import Mapping
 from functools import lru_cache, wraps
 import inspect
 import itertools
 import types
-from typing import Callable, Union, Iterable, TypeVar, cast, Any
+from collections.abc import Callable, Iterable
+from typing import Union, TypeVar, cast, Any
 import warnings
 
 from .warnings import PyparsingDeprecationWarning, PyparsingDiagnosticWarning
@@ -337,17 +339,28 @@ def _collapse_string_to_ranges(
 
 
 def _flatten(ll: Iterable) -> list:
+    """
+    Convert a nested iterable into a flat list.
+    """
     ret = []
-    for i in ll:
-        # Developer notes:
-        # - do not collapse this section of code, isinstance checks are done
-        # in optimal order
-        if isinstance(i, str):
-            ret.append(i)
-        elif isinstance(i, Iterable):
-            ret.extend(_flatten(i))
+    iter_stack = [iter(ll)]
+
+    while iter_stack:
+        try:
+            i = next(iter_stack[-1])
+        except StopIteration:
+            iter_stack.pop()
         else:
-            ret.append(i)
+            # Developer notes:
+            # - do not collapse this section of code, isinstance checks are done
+            # in optimal order
+            if isinstance(i, str):
+                ret.append(i)
+            elif isinstance(i, Iterable):
+                iter_stack.append(iter(i))
+            else:
+                ret.append(i)
+
     return ret
 
 
@@ -369,7 +382,7 @@ def make_compressed_re(
     _level: int = 1,
 ) -> str:
     """
-    Create a regular expression string from a list of words, collapsing by common
+    Create a regular expression string from an iterable of words, collapsing by common
     prefixes and optional suffixes.
 
     Calls itself recursively to build nested sublists for each group of suffixes
@@ -383,6 +396,9 @@ def make_compressed_re(
         else:
             yield namelist[0][0], [namelist[0][1:]]
 
+    # dedupe the word list
+    word_list = list({}.fromkeys(word_list))
+
     if _level == 1:
         if not word_list:
             raise ValueError("no words given to make_compressed_re()")
@@ -393,9 +409,6 @@ def make_compressed_re(
         # internal recursive call, just return empty string if no words
         if not word_list:
             return ""
-
-    # dedupe the word list
-    word_list = list({}.fromkeys(word_list))
 
     if max_level == 0:
         if any(len(wd) > 1 for wd in word_list):

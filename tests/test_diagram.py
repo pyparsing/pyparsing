@@ -90,6 +90,7 @@ class TestRailroadDiagrams(unittest.TestCase):
             ("jsonObject", jsonObject, 8),
             ("boolExpr", boolExpr, 6),
             ("simpleSQL", simpleSQL, 20),
+            # TODO - add diagram test for nested_expr
             ("calendars", calendars, 13),
         ]
         for label, example_expr, expected_rr_len in subtests:
@@ -215,6 +216,24 @@ class TestRailroadDiagrams(unittest.TestCase):
             railroad_diag[1].diagram.items[1].item.items[1], railroad.NonTerminal
         )
 
+    def test_element_names_escaped_in_diagram_html(self):
+        # element names are HTML-escaped so a name containing markup cannot
+        # break out of the heading it is rendered in
+        payload = "</h1><script>alert(1)</script><h1>"
+        grammar = pp.Word(pp.alphas).set_name(payload)
+
+        diag_strio = StringIO()
+        grammar.create_diagram(output_html=diag_strio)
+        diag_str = diag_strio.getvalue()
+
+        self.assertNotIn(payload, diag_str)
+        self.assertNotIn("<script>", diag_str)
+        self.assertIn(
+            "&lt;/h1&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;h1&gt;", diag_str
+        )
+        # the generated svg is still emitted as markup
+        self.assertIn("<svg", diag_str)
+
     def test_kwargs_pass_thru_create_diagram(self):
         from io import StringIO
 
@@ -312,6 +331,28 @@ class TestRailroadDiagrams(unittest.TestCase):
         )
 
         self.assertIn(expStyle, diag_html_capture.getvalue())
+
+    def test_create_diagram_template_kwargs(self):
+        # template kwargs must not be passed on to railroad.Diagram, which no
+        # longer accepts arbitrary kwargs as of railroad-diagrams 4.0
+        grammar = pp.Word(pp.alphas).set_name("word") + pp.Word(pp.nums)
+        diag_strio = StringIO()
+        grammar.create_diagram(
+            diag_strio,
+            css="",
+            head="<!-- custom head -->",
+            body="<p>custom body</p>",
+        )
+        diag_html = diag_strio.getvalue()
+        self.assertIn("<!-- custom head -->", diag_html)
+        self.assertIn("<p>custom body</p>", diag_html)
+
+    def test_to_railroad_passes_diagram_type(self):
+        # kwargs that railroad.Diagram does accept are still passed through
+        grammar = pp.Word(pp.alphas).set_name("word") + pp.Word(pp.nums)
+        railroad = to_railroad(grammar, diagram_kwargs={"type": "complex", "css": ""})
+        self.assertTrue(railroad)
+        self.assertTrue(all(diag.diagram.type == "complex" for diag in railroad))
 
 
 if __name__ == "__main__":

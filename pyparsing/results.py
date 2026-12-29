@@ -15,7 +15,6 @@ from typing import Any, NamedTuple
 
 from .util import deprecate_argument, _is_iterable, _flatten
 
-
 str_type: tuple[type, ...] = (str, bytes)
 _generator_type = type((_ for _ in ()))
 NULL_SLICE: slice = slice(None)
@@ -612,7 +611,9 @@ class ParseResults:
 
     def as_list(self, *, flatten: bool = False) -> list:
         """
-        Returns the parse results as a nested list of matching tokens, all converted to strings.
+        Returns the parse results as a nested list of matching tokens, instead of
+        a nested ``ParseResults``.
+
         If ``flatten`` is True, all the nesting levels in the returned list are collapsed.
 
         Example:
@@ -642,12 +643,29 @@ class ParseResults:
         """
 
         if flatten:
-            return [*_flatten(self)]
+            return _flatten(self)
         else:
-            return [
-                res.as_list() if isinstance(res, ParseResults) else res
-                for res in self._toklist
-            ]
+            ret: list = []
+            cur: list = ret
+            iter_stack = [iter(self)]
+            ret_stack = [cur]
+            while iter_stack:
+                try:
+                    i = next(iter_stack[-1])
+                except StopIteration:
+                    iter_stack.pop()
+                    ret_stack.pop()
+                    cur = ret_stack[-1] if ret_stack else []
+                else:
+                    if isinstance(i, ParseResults):
+                        iter_stack.append(iter(i))
+                        cur.append([])
+                        cur = cur[-1]
+                        ret_stack.append(cur)
+                    else:
+                        cur.append(i)
+
+            return ret
 
     def as_dict(self) -> dict:
         """

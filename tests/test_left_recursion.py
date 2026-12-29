@@ -6,13 +6,15 @@ import pyparsing as pp
 @pytest.fixture(params=[None, 1, 4])
 def left_recursion(request):
     with pp.pyparsing_test.reset_pyparsing_context():
-        pp.ParserElement.enable_left_recursion(
-            cache_size_limit=request.param, force=True
-        )
+        previous_memos = pp.ParserElement.recursion_memos
         try:
+            pp.ParserElement.enable_left_recursion(
+                cache_size_limit=request.param, force=True
+            )
             yield
         finally:
             pp.ParserElement.disable_memoization()
+            pp.ParserElement.recursion_memos = previous_memos
 
 
 @pytest.mark.parametrize("length", [1, 3, 5, 9])
@@ -105,3 +107,75 @@ def test_indirect_left_recursion_fatal_action(left_recursion):
     with pytest.raises(pp.ParseFatalException, match="zero is not allowed"):
         expression.parse_string("1+0", parse_all=True)
     assert expression.parse_string("1+2", parse_all=True).as_list() == [1, "+", 2]
+
+
+def test_independent_forward_reuses_memo_during_seed_growth(left_recursion):
+    calls = []
+    independent = pp.Forward(pp.Empty().add_parse_action(lambda: calls.append(None)))
+    expression = pp.Forward()
+    expression <<= (independent + expression + "a") | "b"
+
+    assert expression.parse_string("baaa", parse_all=True).as_list() == list("baaa")
+    assert len(calls) == 1
+
+
+def test_nested_parse_in_action(left_recursion):
+    # A nested parse resets the memo, but the outer expansion is still active.
+    word = pp.Forward()
+
+    def expand_alias(tokens):
+        if tokens[0] == "alias":
+            return word.parse_string("value", parse_all=True)
+
+    word <<= pp.Word(pp.alphas).set_parse_action(expand_alias)
+    assert word.parse_string("alias", parse_all=True).as_list() == ["value"]
+
+
+def test_intermediate_forwards_do_not_repeat_seed_search(left_recursion):
+    calls = []
+    expression = pp.Forward()
+    production = pp.Forward(expression).set_parse_action(
+        lambda: calls.append(None), call_during_try=True
+    )
+    depth = 8
+    for _ in range(depth - 1):
+        production = pp.Forward(production)
+    expression <<= production + "a" | "b"
+
+    text = "baaaa"
+    assert expression.parse_string(text, parse_all=True).as_list() == list(text)
+    # Each wrapper can peek and match per seed. Avoid doubling the number
+    # of searches for every additional wrapper.
+    assert len(calls) <= 2 * depth * len(text)
+
+
+def test_independent_failed_forward_reuses_memo(left_recursion):
+    calls = []
+    probe = pp.Empty().set_parse_action(
+        lambda: calls.append(None), call_during_try=True
+    )
+    shared = pp.Forward(probe + "x")
+    choice = pp.Forward((shared + "a") | (shared + "b"))
+
+    with pytest.raises(pp.ParseException):
+        choice.parse_string("z", parse_all=True)
+    assert len(calls) == 1
+
+
+def test_forward_preserves_empty_dict(left_recursion):
+    fields = pp.Forward(pp.Dict(pp.Empty()))
+    row = pp.Group(fields)("row")
+
+    assert row.parse_string("").as_dict() == {"row": {}}
+    assert (pp.FollowedBy(fields) + row).parse_string("").as_dict() == {"row": {}}
+
+
+def test_forward_preserves_parse_results_subclass(left_recursion):
+    class CustomResults(pp.ParseResults):
+        pass
+
+    word = pp.Forward(
+        pp.Word(pp.alphas).set_parse_action(lambda t: CustomResults(t.as_list()))
+    )
+
+    assert isinstance(word.parse_string("abc"), CustomResults)

@@ -9,7 +9,6 @@ import os
 import typing
 from typing import (
     Any,
-    Callable,
     Generator,
     NamedTuple,
     Sequence,
@@ -24,7 +23,7 @@ import copy
 import warnings
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 import traceback
 import types
 from operator import itemgetter
@@ -344,11 +343,11 @@ def condition_as_parse_action(
     """
     msg = message if message is not None else "failed user-defined condition"
     exc_type = ParseFatalException if fatal else ParseException
-    fn = _trim_arity(fn)
+    trimmed_fn = _trim_arity(fn)
 
-    @wraps(fn)
+    @wraps(trimmed_fn)
     def pa(s, l, t):
-        if not bool(fn(s, l, t)):
+        if not bool(trimmed_fn(s, l, t)):
             raise exc_type(s, l, msg)
 
     return pa
@@ -1067,7 +1066,6 @@ class ParserElement(ABC):
 
     # cache for left-recursion in Forward references
     recursion_lock = RLock()
-    _recursion_depths: dict[int, int] = {}
     recursion_memos: collections.abc.MutableMapping[
         tuple[int, Forward, bool], tuple[int, Union[ParseResults, Exception]]
     ] = {}
@@ -1143,7 +1141,7 @@ class ParserElement(ABC):
                             )
                         except TypeError:
                             pass
-                    raise value
+                    raise value.with_traceback(None)
 
                 value = cast(tuple[int, ParseResults, int], value)
                 loc_, result, endloc = value[0], value[1].copy(), value[2]
@@ -1170,7 +1168,6 @@ class ParserElement(ABC):
                 ParserElement.packrat_cache_stats
             )
             ParserElement.recursion_memos.clear()
-            ParserElement._recursion_depths.clear()
 
     # class attributes to keep caching status
     _packratEnabled = False
@@ -1611,6 +1608,10 @@ class ParserElement(ABC):
         May be called with optional ``maxsplit`` argument, to limit the number of splits;
         and the optional ``include_separators`` argument (default= ``False``), if the separating
         matching text should be included in the split results.
+        Each included separator contributes its first positional token, or an empty
+        string if the parse produces no positional tokens.
+        For input containing tabs, call :meth:`parse_with_tabs` on the separator
+        to keep match positions aligned with the input.
 
         Example:
 
@@ -1633,7 +1634,7 @@ class ParserElement(ABC):
         for t, s, e in self.scan_string(instring, max_matches=maxsplit):
             yield instring[last:s]
             if include_separators:
-                yield t[0]
+                yield next(iter(t), "")
             last = e
         yield instring[last:]
 
@@ -1782,7 +1783,15 @@ class ParserElement(ABC):
             # just like the recursive form), so it preserves the original
             # early-exit behavior while no longer scaling the call stack with
             # the upper bound.
-            optionalTail = ZeroOrMore(self, max=optElements)
+            #
+            # A single optional element stays ``Opt``. A named ``ZeroOrMore``
+            # always stores a list, so ``expr[0, 1]("name")`` would no longer
+            # match a named ``Opt`` (issue #674).
+            optionalTail: ParserElement
+            if optElements == 1:
+                optionalTail = Opt(self)
+            else:
+                optionalTail = ZeroOrMore(self, max=optElements)
 
             if minElements:
                 if minElements == 1:
@@ -1935,10 +1944,11 @@ class ParserElement(ABC):
 
         # clip to 2 elements
         ret = self * tuple(key[:2])
-        ret = typing.cast(_MultipleMatch, ret)
 
         if stop_on_defined:
-            ret.stopOn(stop_on)
+            if isinstance(ret, Opt):
+                ret = ZeroOrMore(self, max=1)
+            typing.cast(_MultipleMatch, ret).stopOn(stop_on)
 
         return ret
 
@@ -3537,6 +3547,7 @@ class Regex(Token):
         Generally only used internally by pyparsing.
         """
         if self._re:
+            self._may_return_empty = self._re.match("") is not None
             return self._re
 
         if callable(self.pattern):
@@ -3547,6 +3558,7 @@ class Regex(Token):
             if hasattr(self.pattern, "pattern") and hasattr(self.pattern, "match"):
                 self._re = cast(re.Pattern[str], self.pattern)
                 self.pattern = self.reString = self._re.pattern
+                self._may_return_empty = self._re.match("") is not None
                 return self._re
 
         try:
@@ -3554,7 +3566,7 @@ class Regex(Token):
         except re.error:
             raise ValueError(f"invalid pattern ({self.pattern!r}) passed to Regex")
         else:
-            self._may_return_empty = self.re.match("", pos=0) is not None
+            self._may_return_empty = self._re.match("") is not None
             return self._re
 
     @cached_property
@@ -3770,13 +3782,11 @@ class QuotedString(Token):
             inner_pattern.append(rf"(?:{re.escape(esc_char)}.)")
 
         if len(self.end_quote_char) > 1:
+            # only the first char of the end quote needs the lookahead; adding longer
+            # end quote prefixes as alternatives makes the content ambiguous, and an
+            # unterminated string then backtracks exponentially
             inner_pattern.append(
-                "(?:"
-                + "|".join(
-                    f"(?:{re.escape(self.end_quote_char[:i])}(?!{re.escape(self.end_quote_char[i:])}))"
-                    for i in range(len(self.end_quote_char) - 1, 0, -1)
-                )
-                + ")"
+                f"(?:{re.escape(self.end_quote_char[0])}(?!{re.escape(self.end_quote_char[1:])}))"
             )
 
         if self.multiline:
@@ -3805,7 +3815,7 @@ class QuotedString(Token):
             if self.convert_whitespace_escapes:
                 self.unquote_scan_re = re.compile(
                     rf"({'|'.join(re.escape(k) for k in self.ws_map)})"
-                    rf"|(\\[0-7]{3}|\\0|\\x[0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4})"
+                    rf"|(\\[0-7]{{3}}|\\0|\\x[0-9a-fA-F]{{2}}|\\u[0-9a-fA-F]{{4}})"
                     rf"|({re.escape(self.esc_char)}.)"
                     rf"|(\n|.)",
                     flags=self.re_flags,
@@ -5044,6 +5054,12 @@ class Each(ParseExpression):
         self.skipWhitespace = True
         self.initExprGroups = True
         self.saveAsList = True
+        self.opt1map: dict[int, Opt] = {}
+        self.optionals: list[ParserElement] = []
+        self.multioptionals: list[ParserElement] = []
+        self.multirequired: list[ParserElement] = []
+        self.multimax_counts: dict[int, typing.Optional[int]] = {}
+        self.required: list[ParserElement] = []
 
     def __iand__(self, other):
         if isinstance(other, str_type):
@@ -5069,19 +5085,24 @@ class Each(ParseExpression):
             opt2 = [
                 e
                 for e in self.exprs
-                if e.mayReturnEmpty and not isinstance(e, (Opt, Regex, ZeroOrMore))
+                if e.mayReturnEmpty and not isinstance(e, (Opt, Regex, _MultipleMatch))
             ]
             self.optionals = opt1 + opt2
+            # Reused unnamed expressions still need separate repetition limits.
+            multiple_exprs = [e for e in self.exprs if isinstance(e, _MultipleMatch)]
             self.multioptionals = [
-                e.expr.set_results_name(e.resultsName, list_all_matches=True)
-                for e in self.exprs
-                if isinstance(e, _MultipleMatch)
+                e.expr.copy().set_results_name(e.resultsName, list_all_matches=True)
+                for e in multiple_exprs
             ]
             self.multirequired = [
-                e.expr.set_results_name(e.resultsName, list_all_matches=True)
-                for e in self.exprs
-                if isinstance(e, OneOrMore)
+                child
+                for wrapper, child in zip(multiple_exprs, self.multioptionals)
+                if isinstance(wrapper, OneOrMore)
             ]
+            self.multimax_counts = {
+                id(child): wrapper.max_count
+                for wrapper, child in zip(multiple_exprs, self.multioptionals)
+            }
             self.required = [
                 e for e in self.exprs if not isinstance(e, (Opt, ZeroOrMore, OneOrMore))
             ]
@@ -5092,16 +5113,27 @@ class Each(ParseExpression):
         tmpReqd = self.required[:]
         tmpOpt = self.optionals[:]
         multis = self.multioptionals[:]
+        remaining_counts = self.multimax_counts.copy()
         matchOrder: list[ParserElement] = []
 
         keepMatching = True
         failed: list[ParserElement] = []
         fatals: list[ParseFatalException] = []
         while keepMatching:
-            tmpExprs = tmpReqd + tmpOpt + multis
+            tmpExprs = tmpReqd + tmpOpt
+            if tmpReqd and self.multirequired:
+                # A required repetition also appears in multis; try it only once.
+                required_ids = {id(e) for e in tmpReqd}
+                tmpExprs.extend(e for e in multis if id(e) not in required_ids)
+            else:
+                tmpExprs += multis
             failed.clear()
             fatals.clear()
             for e in tmpExprs:
+                multi_id = id(e)
+                if remaining_counts.get(multi_id) == 0:
+                    failed.append(e)
+                    continue
                 try:
                     tmpLoc = e.try_parse(instring, tmpLoc, raise_fatal=True)
                 except ParseFatalException as pfe:
@@ -5112,6 +5144,12 @@ class Each(ParseExpression):
                 except ParseException:
                     failed.append(e)
                 else:
+                    remaining = remaining_counts.get(multi_id)
+                    if remaining is not None:
+                        remaining -= 1
+                        remaining_counts[multi_id] = remaining
+                        if remaining == 0:
+                            multis = [m for m in multis if m is not e]
                     matchOrder.append(self.opt1map.get(id(e), e))
                     if e in tmpReqd:
                         tmpReqd.remove(e)
@@ -5774,6 +5812,9 @@ class OneOrMore(_MultipleMatch):
     - ``stop_on`` - (default= ``None``) - expression for a terminating sentinel
       (only required if the sentinel would ordinarily match the repetition
       expression)
+    - ``max`` - (default= ``None``) - maximum number times to match ``expr``
+      (does not raise an exception if the expression occurs more than ``max``
+      times, simply limits the number of matches to make)
 
     Example:
 
@@ -6210,6 +6251,26 @@ class Forward(ParseElementEnhance):
     parser created using :class:`Forward`.
     """
 
+    class _RecursionFrame:
+        __slots__ = ("expr", "loc", "do_actions", "recursive", "depends_on_outer")
+
+        def __init__(self, expr: Forward, loc: int, do_actions: bool) -> None:
+            self.expr = expr
+            self.loc = loc
+            self.do_actions = do_actions
+            self.recursive = False
+            self.depends_on_outer = False
+
+    _recursion_stack: list[_RecursionFrame] = []
+
+    @staticmethod
+    def _copy_recursion_result(tokens: ParseResults) -> ParseResults:
+        # Keep the result subclass and Dict context. copy.copy shares the
+        # positional token list, which FollowedBy clears after a match.
+        result = copy.copy(tokens)
+        result._toklist = result._toklist[:]
+        return result
+
     def __init__(
         self, other: typing.Optional[Union[ParserElement, str]] = None
     ) -> None:
@@ -6218,6 +6279,9 @@ class Forward(ParseElementEnhance):
         self.lshift_line = None
 
     def __lshift__(self, other) -> Forward:
+        """
+        ``'<<'`` operator overload to "inject" an expression into a :class:`Forward`.
+        """
         if hasattr(self, "caller_frame"):
             del self.caller_frame
         if isinstance(other, str_type):
@@ -6240,6 +6304,9 @@ class Forward(ParseElementEnhance):
         return self
 
     def __ilshift__(self, other) -> Forward:
+        """
+        ``'<<='`` operator overload to "inject" an expression into a :class:`Forward`.
+        """
         if not isinstance(other, ParserElement):
             return NotImplemented
 
@@ -6306,6 +6373,7 @@ class Forward(ParseElementEnhance):
             )
         if not ParserElement._left_recursion_enabled:
             return super().parseImpl(instring, loc, do_actions)
+
         # ## Bounded Recursion algorithm ##
         # Recursion only needs to be processed at ``Forward`` elements, since they are
         # the only ones that can actually refer to themselves. The general idea is
@@ -6326,72 +6394,91 @@ class Forward(ParseElementEnhance):
         # we expand using `do_actions=False` and only run `do_actions=True` if the next
         # recursion level is acceptable.
         with ParserElement.recursion_lock:
-            memo = typing.cast(
-                Union[_LRUMemo, _UnboundedMemo], ParserElement.recursion_memos
-            )
+            memo = cast(Union[_LRUMemo, _UnboundedMemo], ParserElement.recursion_memos)
+            stack = Forward._recursion_stack
             try:
-                # we are parsing at a specific recursion expansion - use it as-is
                 prev_loc, prev_result = memo[loc, self, do_actions]
+            except KeyError:
+                pass
+            else:
+                # A -> B -> ... -> A. Every intervening Forward depends on
+                # A's current seed, even if the seed is a failed match.
+                for i in range(len(stack) - 1, -1, -1):
+                    seed = stack[i]
+                    if (
+                        seed.expr is self
+                        and seed.loc == loc
+                        and (seed.do_actions or not do_actions)
+                    ):
+                        seed.recursive = True
+                        for inner in stack[i + 1 :]:
+                            inner.depends_on_outer = True
+                        break
                 if isinstance(prev_result, Exception):
                     raise prev_result
-                return prev_loc, prev_result.copy()
-            except KeyError:
-                act_key = (loc, self, True)
-                peek_key = (loc, self, False)
-                depths = ParserElement._recursion_depths
-                depths[loc] = depths.get(loc, 0) + 1
-                try:
-                    # we are searching for the best recursion expansion - keep on improving
-                    # both `do_actions` cases must be tracked separately here!
-                    prev_loc, prev_peek = memo[peek_key] = (
-                        loc - 1,
-                        ParseException(
-                            instring, loc, "Forward recursion without base case", self
-                        ),
-                    )
+                return prev_loc, self._copy_recursion_result(prev_result)
+
+            act_key = (loc, self, True)
+            peek_key = (loc, self, False)
+            frame = Forward._RecursionFrame(self, loc, do_actions)
+            complete = False
+            stack.append(frame)
+            try:
+                # Track the matches with and without actions separately.
+                prev_loc, prev_peek = memo[peek_key] = (
+                    loc - 1,
+                    ParseException(
+                        instring, loc, "Forward recursion without base case", self
+                    ),
+                )
+                if do_actions:
+                    memo[act_key] = memo[peek_key]
+                while True:
+                    try:
+                        new_loc, new_peek = super().parseImpl(instring, loc, False)
+                    except ParseException:
+                        # We failed before getting any match - do not hide the error.
+                        if isinstance(prev_peek, Exception):
+                            raise
+                        break
+                    if new_loc <= prev_loc:
+                        break
                     if do_actions:
-                        memo[act_key] = memo[peek_key]
-                    while True:
-                        try:
-                            new_loc, new_peek = super().parseImpl(instring, loc, False)
-                        except ParseException:
-                            # we failed before getting any match - do not hide the error
-                            if isinstance(prev_peek, Exception):
-                                raise
-                            new_loc, new_peek = prev_loc, prev_peek
-                        # the match did not get better: we are done
-                        if new_loc <= prev_loc:
-                            if do_actions:
-                                # replace the match for do_actions=False as well,
-                                # in case the action did backtrack
-                                prev_loc, prev_result = memo[peek_key] = memo[act_key]
-                                return (
-                                    prev_loc,
-                                    typing.cast(ParseResults, prev_result).copy(),
-                                )
-                            return prev_loc, typing.cast(ParseResults, prev_peek).copy()
-                        # the match did get better: see if we can improve further
-                        if do_actions:
-                            try:
-                                memo[act_key] = super().parseImpl(instring, loc, True)
-                            except ParseException as e:
-                                memo[peek_key] = memo[act_key] = (new_loc, e)
-                                raise
-                        prev_loc, prev_peek = memo[peek_key] = new_loc, new_peek
-                finally:
-                    depths[loc] -= 1
-                    if depths[loc]:
-                        # Matches found while another Forward is expanding here
-                        # depend on its current seed. Do not retain them after
-                        # that seed grows, or indirect recursion cannot improve.
-                        memo.discard(peek_key)
-                        if do_actions:
-                            memo.discard(act_key)
-                    else:
-                        del depths[loc]
-                        del memo[peek_key]
-                        if do_actions:
-                            del memo[act_key]
+                        memo[act_key] = super().parseImpl(instring, loc, True)
+                    prev_loc, prev_peek = memo[peek_key] = new_loc, new_peek
+                    # A wrapper that only read an outer seed cannot grow
+                    # until that seed changes. Retrying here would double
+                    # the work for every intermediate Forward.
+                    if frame.depends_on_outer and not frame.recursive:
+                        break
+                if do_actions:
+                    # The action may have backtracked during the match.
+                    prev_loc, prev_peek = memo[peek_key] = memo[act_key]
+                complete = True
+                return prev_loc, self._copy_recursion_result(
+                    cast(ParseResults, prev_peek)
+                )
+            except ParseException as exc:
+                # A mismatch is also a completed result. Remember the real
+                # failure, not the initial "without base case" placeholder.
+                failure = (loc - 1, ParseException._from_exception(exc))
+                memo[peek_key] = failure
+                if do_actions:
+                    memo[act_key] = failure
+                complete = True
+                raise
+            finally:
+                stack.pop()
+                # Never reuse an unfinished seed or a result that could change
+                # when an enclosing seed grows. Keep independent matches cached.
+                if not complete or frame.depends_on_outer:
+                    memo.discard(peek_key)
+                    if do_actions:
+                        memo.discard(act_key)
+                else:
+                    del memo[peek_key]
+                    if do_actions:
+                        del memo[act_key]
 
     def leave_whitespace(self, recursive: bool = True) -> ParserElement:
         """
@@ -6967,19 +7054,19 @@ def autoname_elements() -> None:
             var.set_name(name)
 
 
-dbl_quoted_string = (
-    Regex(r'"(?:[^"\n\r\\]|(?:"")|(?:\\(?:[^x]|x[0-9a-fA-F]+)))*"')
+dbl_quoted_string = Combine(
+    Regex(r'"(?:[^"\n\r\\]|(?:"")|(?:\\(?:[^x]|x[0-9a-fA-F])))*') + '"'
 ).set_name("string enclosed in double quotes")
 
-sgl_quoted_string = Regex(
-    r"'(?:[^'\n\r\\]|(?:'')|(?:\\(?:[^x]|x[0-9a-fA-F]+)))*'"
+sgl_quoted_string = Combine(
+    Regex(r"'(?:[^'\n\r\\]|(?:'')|(?:\\(?:[^x]|x[0-9a-fA-F])))*") + "'"
 ).set_name("string enclosed in single quotes")
 
 quoted_string = Combine(
-    Regex(r'"(?:[^"\n\r\\]|(?:"")|(?:\\(?:[^x]|x[0-9a-fA-F]+)))*"').set_name(
+    (Regex(r'"(?:[^"\n\r\\]|(?:"")|(?:\\(?:[^x]|x[0-9a-fA-F])))*') + '"').set_name(
         "double quoted string"
     )
-    | Regex(r"'(?:[^'\n\r\\]|(?:'')|(?:\\(?:[^x]|x[0-9a-fA-F]+)))*'").set_name(
+    | (Regex(r"'(?:[^'\n\r\\]|(?:'')|(?:\\(?:[^x]|x[0-9a-fA-F])))*") + "'").set_name(
         "single quoted string"
     )
 ).set_name("quoted string using single or double quotes")
@@ -6987,16 +7074,16 @@ quoted_string = Combine(
 # XXX: Is there some way to make this show up in API docs?
 # .. versionadded:: 3.1.0
 python_quoted_string = Combine(
-    Regex(r'"""(?:[^"\\]|""(?!")|"(?!"")|\\.)*"""', flags=re.MULTILINE).set_name(
+    Regex(r'"""(?:[^"\\]|"(?!"")|\\.)*"""', flags=re.MULTILINE).set_name(
         "multiline double quoted string"
     )
-    ^ Regex(r"'''(?:[^'\\]|''(?!')|'(?!'')|\\.)*'''", flags=re.MULTILINE).set_name(
+    ^ Regex(r"'''(?:[^'\\]|'(?!'')|\\.)*'''", flags=re.MULTILINE).set_name(
         "multiline single quoted string"
     )
-    ^ Regex(r'"(?:[^"\n\r\\]|(?:\\")|(?:\\(?:[^x]|x[0-9a-fA-F]+)))*"').set_name(
+    ^ Regex(r'"(?:[^"\n\r\\]|(?:\\(?:[^x]|x[0-9a-fA-F])))*"').set_name(
         "double quoted string"
     )
-    ^ Regex(r"'(?:[^'\n\r\\]|(?:\\')|(?:\\(?:[^x]|x[0-9a-fA-F]+)))*'").set_name(
+    ^ Regex(r"'(?:[^'\n\r\\]|(?:\\(?:[^x]|x[0-9a-fA-F])))*'").set_name(
         "single quoted string"
     )
 ).set_name("Python quoted string")
