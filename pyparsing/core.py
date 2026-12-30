@@ -5054,7 +5054,7 @@ class Each(ParseExpression):
         self.skipWhitespace = True
         self.initExprGroups = True
         self.saveAsList = True
-        self.opt1map: dict[int, Opt] = {}
+        self.opt1map: dict[int, ParserElement] = {}
         self.optionals: list[ParserElement] = []
         self.multioptionals: list[ParserElement] = []
         self.multirequired: list[ParserElement] = []
@@ -5078,10 +5078,9 @@ class Each(ParseExpression):
 
     def parseImpl(self, instring, loc, do_actions=True) -> ParseImplReturnType:
         if self.initExprGroups:
-            self.opt1map = dict(
-                (id(e.expr), e) for e in self.exprs if isinstance(e, Opt)
-            )
-            opt1 = [e.expr for e in self.exprs if isinstance(e, Opt)]
+            # Distinct Opt wrappers can share a child but have different names and defaults.
+            opt1 = [e for e in self.exprs if isinstance(e, Opt)]
+            self.opt1map = {id(e): e.expr for e in opt1}
             opt2 = [
                 e
                 for e in self.exprs
@@ -5135,7 +5134,8 @@ class Each(ParseExpression):
                     failed.append(e)
                     continue
                 try:
-                    tmpLoc = e.try_parse(instring, tmpLoc, raise_fatal=True)
+                    trial = self.opt1map.get(multi_id, e)
+                    tmpLoc = trial.try_parse(instring, tmpLoc, raise_fatal=True)
                 except ParseFatalException as pfe:
                     pfe.__traceback__ = None
                     pfe.parser_element = e
@@ -5150,7 +5150,7 @@ class Each(ParseExpression):
                         remaining_counts[multi_id] = remaining
                         if remaining == 0:
                             multis = [m for m in multis if m is not e]
-                    matchOrder.append(self.opt1map.get(id(e), e))
+                    matchOrder.append(e)
                     if e in tmpReqd:
                         tmpReqd.remove(e)
                     elif e in tmpOpt:
@@ -5176,7 +5176,7 @@ class Each(ParseExpression):
             )
 
         # add any unmatched Opts, in case they have default values defined
-        matchOrder += [e for e in self.exprs if isinstance(e, Opt) and e.expr in tmpOpt]
+        matchOrder += [e for e in tmpOpt if isinstance(e, Opt)]
 
         total_results = ParseResults([])
         for e in matchOrder:

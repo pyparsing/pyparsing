@@ -7795,6 +7795,26 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             test_string.split(), result.as_list(), "failed to match longest choice"
         )
 
+    def testEachWithSharedOptionalExpression(self):
+        number = pp.Word(pp.nums)
+        expr = (
+            pp.Opt(number, default="1")("start")
+            & pp.Opt(number, default="9")("end")
+            & "X"
+        )
+        for text, expected, start, end in (
+            ("X", ["X", "1", "9"], "1", "9"),
+            ("3 X", ["3", "X", "9"], "3", "9"),
+            ("3 X 7", ["3", "X", "7"], "3", "7"),
+        ):
+            with self.subTest(text=text):
+                result = expr.parse_string(text, parse_all=True)
+                self.assertEqual(result.as_list(), expected)
+                self.assertEqual(result.as_dict(), {"start": start, "end": end})
+
+        required = number & pp.Opt(number)("end")
+        self.assertEqual(required.parse_string("3", parse_all=True).as_dict(), {})
+
     def testEachWithOptionalWithResultsName(self):
         result = (pp.Optional("foo")("one") & pp.Optional("bar")("two")).parse_string(
             "bar foo", parse_all=True
