@@ -101,6 +101,18 @@ class NamedDiagram:
 
     @property
     def bookmark(self):
+        """
+        HTML anchor id for this diagram, derived from ``name``.
+
+        The value is sanitised for use as an ``id`` (lowercased, runs of
+        characters other than letters, digits and hyphens collapsed to a
+        hyphen, a leading ``z`` added if it would not start with a letter)
+        and given a numeric suffix, so two different names that sanitise
+        to the same string still get different bookmarks. Results are
+        cached process-wide by exact name: repeated access, and any other
+        diagram with the same ``name``, return the same bookmark, while
+        renaming this diagram allocates a new one on next access.
+        """
         bookmark = _make_bookmark(self.name)
         return bookmark
 
@@ -164,6 +176,16 @@ class EditablePartial(Generic[T]):
 
     @property
     def name(self):
+        """
+        The ``name`` keyword argument stored for the eventual call.
+
+        This is a live view of ``kwargs``, not a copy taken at
+        construction: editing ``kwargs["name"]`` changes what this
+        returns, and assigning to the property itself is not supported.
+        Partials created without a ``name`` keyword argument - most of
+        them, since only some constructors take one - raise ``KeyError``
+        on access rather than returning a default.
+        """
         return self.kwargs["name"]
 
     def __call__(self) -> T:
@@ -410,6 +432,19 @@ class ConverterState:
         return key in self._element_diagram_states
 
     def get(self, key, default=None):
+        """
+        Return the :class:`ElementState` recorded for ``key``, or
+        ``default`` if there is none.
+
+        ``key`` is the ``id()`` of a parser element, as used by the
+        mapping protocol on this class. Only the in-progress element
+        states are consulted: once an element has been extracted into
+        ``diagrams`` its state is removed, so ``get`` returns
+        ``default`` for it even though the finished diagram is still
+        available. A missing key is the only case converted to
+        ``default``; other lookup errors, such as an unhashable key,
+        propagate.
+        """
         try:
             return self[key]
         except KeyError:
