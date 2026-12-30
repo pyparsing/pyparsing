@@ -5748,6 +5748,7 @@ class _MultipleMatch(ParseElementEnhance):
     def parseImpl(self, instring, loc, do_actions=True) -> ParseImplReturnType:
         self_expr_parse = self.expr._parse
         self_skip_ignorables = self._skipIgnorables
+        hasIgnoreExprs = not not self.ignoreExprs
         check_ender = False
         if self.not_ender is not None:
             try_not_ender = self.not_ender.try_parse
@@ -5755,19 +5756,16 @@ class _MultipleMatch(ParseElementEnhance):
 
         # must be at least one (but first see if we are the stopOn sentinel;
         # if so, fail)
+        preloc = self_skip_ignorables(instring, loc) if hasIgnoreExprs else loc
         if check_ender:
-            try_not_ender(instring, loc)
-        loc, tokens = self_expr_parse(instring, loc, do_actions)
+            try_not_ender(instring, preloc)
+        loc, tokens = self_expr_parse(instring, preloc, do_actions)
         match_count = 1
         try:
-            hasIgnoreExprs = not not self.ignoreExprs
             while self.max_count is None or match_count < self.max_count:
+                preloc = self_skip_ignorables(instring, loc) if hasIgnoreExprs else loc
                 if check_ender:
-                    try_not_ender(instring, loc)
-                if hasIgnoreExprs:
-                    preloc = self_skip_ignorables(instring, loc)
-                else:
-                    preloc = loc
+                    try_not_ender(instring, preloc)
                 loc, tmptokens = self_expr_parse(instring, preloc, do_actions)
                 tokens += tmptokens
                 match_count += 1
