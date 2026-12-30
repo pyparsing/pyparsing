@@ -1,6 +1,7 @@
 # util.py
 import contextlib
 import re
+import threading
 from collections.abc import Mapping
 from functools import lru_cache, wraps
 import inspect
@@ -59,6 +60,10 @@ def col(loc: int, strg: str) -> int:
     return 1 if 0 < loc < len(s) and s[loc - 1] == "\n" else loc - s.rfind("\n", 0, loc)
 
 
+# A position hint only. The LRU still keys each line number on the actual text.
+_lineno_hint = threading.local()
+
+
 @lru_cache(maxsize=128)
 def lineno(loc: int, strg: str) -> int:
     """Returns current line number within a string, counting newlines as line separators.
@@ -70,6 +75,16 @@ def lineno(loc: int, strg: str) -> int:
     suggested methods to maintain a consistent view of the parsed string, the
     parse location, and line and column positions within the parsed string.
     """
+    if type(loc) is int and loc > 1024 and type(strg) is str and loc <= len(strg):
+        # On long lines or documents, count only from the previous position.
+        # Set the hint first so a cache miss for the earlier position cannot
+        # follow another hint. A hash match alone never supplies a line number.
+        text_hash = hash(strg)
+        prev_hash, prev_loc = getattr(_lineno_hint, "last", (None, 0))
+        _lineno_hint.last = (text_hash, loc)
+        if prev_hash == text_hash and prev_loc < loc:
+            return lineno(prev_loc, strg) + strg.count("\n", prev_loc, loc)
+
     return strg.count("\n", 0, loc) + 1
 
 
