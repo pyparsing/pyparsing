@@ -215,6 +215,10 @@ class ParseResults:
 
         self._name = name
 
+        if isinstance(toklist, ParseResults.List):
+            self[name] = _ParseResultsWithOffset(self._toklist[0], 0)
+            return
+
         if toklist in self._null_values:
             return
 
