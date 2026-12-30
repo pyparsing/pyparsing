@@ -254,6 +254,21 @@ def test_lineno(test_label: str, loc: int, input_string: str, expected_output: i
     assert lineno(loc, input_string) == expected_output
 
 
+def test_lineno_forward_and_backward():
+    from pyparsing import lineno
+
+    text = ("a" * 1023 + "\n\n☃") * 4
+    other = "\n" + text.replace("\n", " ")
+    for s in (text, other, text):
+        for loc in (1024, 1025, 2047, 2049, 2050, 2020, -1, len(s), len(s) + 1):
+            assert lineno(loc, s) == s[:loc].count("\n") + 1
+
+    # A previous position can outlive its cache entry.
+    lineno(2051, text)
+    lineno.cache_clear()
+    assert lineno(3077, text) == text[:3077].count("\n") + 1
+
+
 def test_html_entities() -> None:
     import html.entities
     from pyparsing import common_html_entity
