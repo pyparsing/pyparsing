@@ -8845,6 +8845,46 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
         success, report = ppc.url.run_tests(url_bad_tests, failure_tests=True)
         self.assertTrue(success)
 
+    def testCommonUrlUppercaseHost(self):
+        # host names are case-insensitive, so an uppercase letter in a label must
+        # not end the host
+        for test_url in (
+            "https://WWW.EXAMPLE.COM/",
+            "https://www.Example.com/",
+            "http://EXAMPLE.COM",
+            "ftp://Foo.Bar/baz",
+            "http://userid:password@Example.com:8080/",
+        ):
+            with self.subTest(test_url=test_url):
+                self.assertParseAndCheckList(ppc.url, test_url, [test_url])
+
+        # the host is not truncated at the first uppercase label
+        self.assertParseAndCheckDict(
+            ppc.url,
+            "https://trusted.example.EVIL.com/x",
+            {
+                "url": "https://trusted.example.EVIL.com/x",
+                "scheme": "https",
+                "auth": None,
+                "host": "trusted.example.EVIL.com",
+                "port": None,
+                "path": "/x",
+                "query": None,
+                "fragment": None,
+            },
+        )
+
+        # uppercase does not relax the rules on hyphens or on a missing TLD
+        for test_url in (
+            "http://-Error-.invalid/",
+            "http://-A.b.co",
+            "http://A.b-.co",
+            "http://FOO",
+        ):
+            with self.subTest(test_url=test_url):
+                with self.assertRaises(pp.ParseException):
+                    ppc.url.parse_string(test_url, parse_all=True)
+
     def testCommonUrlParts(self):
         from urllib.parse import urlparse
 

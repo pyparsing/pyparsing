@@ -502,13 +502,13 @@ class pyparsing_common:
         # (?![-_])(?:[-\w\u00a1-\uffff]{0,63}[^-_]\.)+
         r"(?:"
         r"(?:"
-        r"[a-z0-9\u00a1-\uffff]"
-        r"[a-z0-9\u00a1-\uffff_-]{0,62}"
+        r"[a-zA-Z0-9\u00a1-\uffff]"
+        r"[a-zA-Z0-9\u00a1-\uffff_-]{0,62}"
         r")?"
-        r"[a-z0-9\u00a1-\uffff]\."
+        r"[a-zA-Z0-9\u00a1-\uffff]\."
         r")+"
         # TLD identifier name, may end with dot
-        r"(?:[a-z\u00a1-\uffff]{2,}\.?)"
+        r"(?:[a-zA-Z\u00a1-\uffff]{2,}\.?)"
         r")"
         # port number (optional)
         r"(:(?P<port>\d{2,5}))?"
