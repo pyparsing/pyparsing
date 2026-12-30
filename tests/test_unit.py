@@ -4617,6 +4617,42 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                 self.assertEqual(flatten(expected), observed_flat)
                 print()
 
+    def testParseResultsListNamedResult(self):
+        group_expr = pp.Group(
+            pp.Word(pp.alphas) + pp.Word(pp.nums),
+            aslist=True,
+        )("grouped")
+        result = group_expr.parse_string("abc 123")
+        self.assertParseResultsEquals(
+            result,
+            expected_list=[["abc", "123"]],
+            expected_dict={"grouped": ["abc", "123"]},
+        )
+        self.assertIs(result.grouped, result[0])
+        self.assertIsInstance(result.grouped, list)
+
+        action_expr = (pp.Word(pp.alphas) + pp.Word(pp.nums))("tokens")
+        action_expr.add_parse_action(lambda t: pp.ParseResults.List(t.as_list()))
+        result = action_expr.parse_string("abc 123")
+        self.assertParseResultsEquals(
+            result,
+            expected_list=[["abc", "123"]],
+            expected_dict={"tokens": ["abc", "123"]},
+        )
+        self.assertIs(result.tokens, result[0])
+
+        empty_expr = pp.Group(
+            pp.Opt(pp.Word(pp.alphas)),
+            aslist=True,
+        )("empty")
+        result = empty_expr.parse_string("")
+        self.assertParseResultsEquals(
+            result,
+            expected_list=[[]],
+            expected_dict={"empty": []},
+        )
+        self.assertIs(result.empty, result[0])
+
     def testParseResultsCopy(self):
         expr = (
             pp.Word(pp.nums)
