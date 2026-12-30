@@ -8057,6 +8057,38 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                 f"Did not successfully stop on ending expression {ender!r}",
             )
 
+    def testStopOnWithIgnoredComments(self):
+        BEGIN, END = map(pp.Keyword, "BEGIN,END".split(","))
+        stop_marker = pp.Keyword("END")
+        body_word = pp.Word(pp.alphas)
+        for repeat, test, expected in (
+            (
+                pp.OneOrMore,
+                "BEGIN aaa /* comment */ bbb END",
+                ["BEGIN", "aaa", "bbb", "END"],
+            ),
+            (
+                pp.OneOrMore,
+                "BEGIN aaa/* comment */END",
+                ["BEGIN", "aaa", "END"],
+            ),
+            (
+                pp.ZeroOrMore,
+                "BEGIN /* comment */ END",
+                ["BEGIN", "END"],
+            ),
+            (
+                pp.ZeroOrMore,
+                "BEGIN aaa /* comment */ END",
+                ["BEGIN", "aaa", "END"],
+            ),
+        ):
+            with self.subTest(repeat=repeat, test=test):
+                expr = (
+                    BEGIN + repeat(body_word, stop_on=stop_marker) + END
+                ).ignore(pp.c_style_comment)
+                self.assertParseAndCheckList(expr, test, expected)
+
     def testOneOrMoreMax(self):
         # Test OneOrMore with max
         expr = pp.OneOrMore(pp.Word(pp.nums), max=3)
