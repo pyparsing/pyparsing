@@ -8114,6 +8114,23 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
         with self.assertRaises(ValueError):
             pp.ZeroOrMore(pp.Word(pp.nums), max=-1)
 
+    def testMultipleMatchEmptyMatchDoesNotLoop(self):
+        # A repeated expression that matches empty must not loop forever;
+        # the repetition stops after the empty match instead of
+        # re-matching at the same location indefinitely.
+        self.assertEqual(
+            pp.OneOrMore(pp.Empty()).parse_string("abc").as_list(), []
+        )
+        self.assertEqual(
+            pp.ZeroOrMore(pp.Empty()).parse_string("abc").as_list(), []
+        )
+        # an optional element that stops matching ends the repetition
+        # after at most one empty (default) match
+        expr = pp.ZeroOrMore(pp.Opt(pp.Word(pp.alphas), default="-"))
+        self.assertEqual(expr.parse_string("abc 123").as_list(), ["abc", "-"])
+        expr = pp.OneOrMore(pp.Opt(pp.Word(pp.alphas), default="-"))
+        self.assertEqual(expr.parse_string("123").as_list(), ["-"])
+
     def testEachInitializesExpressionGroups(self):
         expr = pp.Each(
             [pp.Opt("a"), pp.OneOrMore("b", max=2), pp.Literal("c")]

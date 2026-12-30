@@ -5757,8 +5757,13 @@ class _MultipleMatch(ParseElementEnhance):
         # if so, fail)
         if check_ender:
             try_not_ender(instring, loc)
+        start_loc = loc
         loc, tokens = self_expr_parse(instring, loc, do_actions)
         match_count = 1
+        if loc == start_loc:
+            # the first match consumed no input; repeating it would
+            # match empty forever, so stop after this single match
+            return loc, tokens
         try:
             hasIgnoreExprs = not not self.ignoreExprs
             while self.max_count is None or match_count < self.max_count:
@@ -5769,6 +5774,10 @@ class _MultipleMatch(ParseElementEnhance):
                 else:
                     preloc = loc
                 loc, tmptokens = self_expr_parse(instring, preloc, do_actions)
+                if loc == preloc:
+                    # empty match: further repetitions would also match
+                    # empty at this location, looping forever
+                    break
                 tokens += tmptokens
                 match_count += 1
         except (ParseException, IndexError):
