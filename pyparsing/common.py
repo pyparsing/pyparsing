@@ -2,6 +2,7 @@
 from .core import *
 from .helpers import DelimitedList, any_open_tag, any_close_tag
 from datetime import datetime, timedelta
+from decimal import Context, Decimal, InvalidOperation, localcontext
 import sys
 
 PY_310_OR_LATER = sys.version_info >= (3, 10)
@@ -395,15 +396,23 @@ class pyparsing_common:
         day = 1 if t.day in (None, "") else int(t.day)
         hour = int(t.hour or 0)
         minute = int(t.minute or 0)
-        second = float(t.second or 0)
         try:
-            # Add the fractional seconds via timedelta so a value that rounds up
-            # to a full second (e.g. "...59.9999995") carries into the next second
-            # instead of overflowing datetime's 0..999999 microsecond argument.
-            return datetime(year, month, day, hour, minute, int(second)) + timedelta(
-                microseconds=round((second % 1) * 1_000_000)
+            # Keep decimal ties exact, regardless of the integer part of the second.
+            value = t.second or 0
+            if isinstance(value, str):
+                second = Decimal(value)
+                whole = int(second)
+                with localcontext(Context(prec=max(10, len(value)))):
+                    micros = round((second - whole) * 1_000_000)
+            else:
+                numeric_second = float(value)
+                whole = int(numeric_second)
+                micros = round((numeric_second % 1) * 1_000_000)
+            # A rounded fractional second can carry into the next minute.
+            return datetime(year, month, day, hour, minute, whole) + timedelta(
+                microseconds=micros
             )
-        except ValueError as ve:
+        except (ValueError, InvalidOperation) as ve:
             raise ParseException(s, l, f"Invalid date/time: {ve}").with_traceback(
                 ve.__traceback__
             ) from None

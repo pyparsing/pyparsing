@@ -8687,6 +8687,24 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                     f"numeric parse failed (wrong type) ({type(result[0])} should be {type(expected)})",
                 )
 
+    def testAsDatetimeRoundsDecimalSeconds(self):
+        parse_dt = ppc.iso8601_datetime().add_parse_action(ppc.as_datetime)
+        for seconds, expected in [
+            ("01.0000005", datetime.datetime(2024, 1, 1, 0, 0, 1)),
+            (
+                "01.00000050000000000000000000000000000001",
+                datetime.datetime(2024, 1, 1, 0, 0, 1, 1),
+            ),
+            ("01.0000015", datetime.datetime(2024, 1, 1, 0, 0, 1, 2)),
+            ("01.9999995", datetime.datetime(2024, 1, 1, 0, 0, 2)),
+            ("59.999999999999999", datetime.datetime(2024, 1, 1, 0, 1)),
+        ]:
+            with self.subTest(seconds=seconds):
+                value = parse_dt.parse_string(
+                    f"2024-01-01T00:00:{seconds}", parse_all=True
+                )
+                self.assertEqual(value[0], expected)
+
     def testAsDatetimeWithIntegerFields(self):
         date = (
             ppc.integer("year")
