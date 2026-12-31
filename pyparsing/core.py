@@ -3032,7 +3032,7 @@ class CloseMatch(Token):
     that is, strings with at most 'n' mismatching characters.
     :class:`CloseMatch` takes parameters:
 
-    - ``match_string`` - string to be matched
+    - ``match_string`` - non-empty string to be matched
     - ``caseless`` - a boolean indicating whether to ignore casing when comparing characters
     - ``max_mismatches`` - (``default=1``) maximum number of
       mismatches allowed to count as a match
@@ -3087,6 +3087,9 @@ class CloseMatch(Token):
 
         maxMismatches = max_mismatches if max_mismatches is not None else maxMismatches
         super().__init__()
+        if not match_string:
+            raise ValueError("null string passed to CloseMatch; use Empty() instead")
+
         self.match_string = match_string
         self.maxMismatches = maxMismatches
         self.errmsg = f"Expected {self.match_string!r} (with up to {self.maxMismatches} mismatches)"

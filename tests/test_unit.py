@@ -9310,6 +9310,10 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             verbose=True,
         )
 
+    def testCloseMatchEmptyString(self):
+        with self.assertRaises(ValueError):
+            pp.CloseMatch("")
+
     def testCloseMatch(self):
         searchseq = pp.CloseMatch("ATCATCGAATGGA", 2)
 
