@@ -8704,6 +8704,21 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             with self.subTest(date=invalid), self.assertRaises(pp.ParseException):
                 date.parse_string(invalid, parse_all=True)
 
+    def testAsDatetimeWithNonNumericFields(self):
+        raw_date = pp.Regex(r"(?P<year>\d{4})-(?P<month>[\dX]{2})")
+        date = raw_date().add_parse_action(ppc.as_datetime)
+
+        with self.assertRaises(pp.ParseException):
+            date.parse_string("2024-XX", parse_all=True)
+
+        # A failed conversion should allow the next alternative to match.
+        date_or_text = date | raw_date
+        self.assertEqual(date_or_text.parse_string("2024-XX")[0], "2024-XX")
+        self.assertEqual(
+            date_or_text.parse_string("2024-02")[0],
+            datetime.datetime(2024, 2, 1),
+        )
+
     def testDateTimeValidation(self):
         if sys.version_info[:2] < (3, 10):
             return

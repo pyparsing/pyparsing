@@ -390,13 +390,14 @@ class pyparsing_common:
         Invalid dates will raise a :class:`ParseException` with the
         error message indicating the invalid date fields.
         """
-        year = int(t.year or 0)
-        month = 1 if t.month in (None, "") else int(t.month)
-        day = 1 if t.day in (None, "") else int(t.day)
-        hour = int(t.hour or 0)
-        minute = int(t.minute or 0)
-        second = float(t.second or 0)
         try:
+            year = int(t.year or 0)
+            month = 1 if t.month in (None, "") else int(t.month)
+            day = 1 if t.day in (None, "") else int(t.day)
+            hour = int(t.hour or 0)
+            minute = int(t.minute or 0)
+            second = float(t.second or 0)
+
             # Add the fractional seconds via timedelta so a value that rounds up
             # to a full second (e.g. "...59.9999995") carries into the next second
             # instead of overflowing datetime's 0..999999 microsecond argument.
