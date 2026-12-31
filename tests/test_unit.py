@@ -981,6 +981,33 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
                     f"failed on {line}, item {t[0]:d} s/b '{t[1]}', got '{results.as_list()}'",
                 )
 
+    def testParseCommaSeparatedUnterminatedQuote(self):
+        # An item starting with a quote is a quoted string; if the closing
+        # quote is missing, parsing must fail instead of splitting the item
+        # at commas inside the intended quoted text (which would shift
+        # every following column).
+        for line in ('a,"b,c', 'a,"b,c,d', '"a,b', "a,'b,c", 'a, "b,c'):
+            with self.subTest(line=line), self.assertRaises(pp.ParseException):
+                ppc.comma_separated_list.parse_string(line, parse_all=True)
+
+        # Well-formed quoted and unquoted items are unchanged, including
+        # apostrophes inside an unquoted item and empty items.
+        for line, expected in [
+            ("a,b,c", ["a", "b", "c"]),
+            ('a,"b,c",d', ["a", '"b,c"', "d"]),
+            ("a,'b,c',d", ["a", "'b,c'", "d"]),
+            ("a,don't,c", ["a", "don't", "c"]),
+            ("a,,c", ["a", "", "c"]),
+            ("", [""]),
+        ]:
+            with self.subTest(line=line):
+                self.assertEqual(
+                    expected,
+                    ppc.comma_separated_list.parse_string(
+                        line, parse_all=True
+                    ).as_list(),
+                )
+
     def testParseEBNF(self):
         from examples import ebnf
 

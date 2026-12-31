@@ -457,8 +457,16 @@ class pyparsing_common:
         .streamline()
         .set_name("commaItem")
     )
+    # An item that starts with a quote must be a complete quoted string.
+    # Falling back to _commasepitem for an unterminated quote would split
+    # the item at commas inside the intended quoted text, silently
+    # shifting every following column.
     comma_separated_list = DelimitedList(
-        Opt(quoted_string.copy() | _commasepitem, default="")
+        Opt(
+            quoted_string.copy()
+            | (~FollowedBy(Char("'\"")) + _commasepitem),
+            default="",
+        )
     ).set_name("comma separated list")
     """Predefined expression of 1 or more printable words or quoted strings, separated by commas."""
 
