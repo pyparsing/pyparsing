@@ -2512,6 +2512,25 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
 
         self.assertParseResultsEquals(result, expected_list=expected)
 
+    def testRepeaterGroup(self):
+        """test match_previous_literal when previous expression is a Group"""
+
+        if ParserElement._packratEnabled or ParserElement._left_recursion_enabled:
+            print("skipping this test, not compatible with memoization")
+            return
+
+        first = pp.Group(pp.Word(pp.alphas) + pp.Word(pp.alphas))
+        second = pp.match_previous_literal(first)
+        seq = first + ":" + second
+
+        result = seq.parse_string("a b : a b", parse_all=True)
+        self.assertParseResultsEquals(
+            result, expected_list=[["a", "b"], ":", "a", "b"]
+        )
+
+        with self.assertRaises(pp.ParseException):
+            seq.parse_string("a b : a c", parse_all=True)
+
     def testRepeater4(self):
         """test match_previous_expr with multiple repeater tokens"""
 
