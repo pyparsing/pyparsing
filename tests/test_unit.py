@@ -8704,7 +8704,26 @@ class Test02_WithoutPackrat(ppt.TestParseResultsAsserts, PyparsingTestCase):
             with self.subTest(date=invalid), self.assertRaises(pp.ParseException):
                 date.parse_string(invalid, parse_all=True)
 
-    def testDateTimeValidation(self):
+    def testFractionZeroDenominator(self):
+            # A zero denominator is an invalid fraction value, so it should
+            # raise ParseException (like invalid dates in as_datetime) rather
+            # than leaking ZeroDivisionError out of parse_string.
+            for invalid in ("1/0", "0/0", "-1/0"):
+                with self.subTest(fraction=invalid), self.assertRaises(pp.ParseException):
+                    ppc.fraction.parse_string(invalid, parse_all=True)
+
+            # Grammars with a fallback alternative can backtrack over it.
+            expr = ppc.fraction | pp.Word(pp.nums)
+            self.assertEqual(expr.parse_string("1/0").as_list(), ["1"])
+
+            # Valid fractions are unaffected.
+            for text, expected in (("1/2", 0.5), ("-15/16", -0.9375), ("-3/-4", 0.75)):
+                with self.subTest(fraction=text):
+                    self.assertEqual(
+                        ppc.fraction.parse_string(text, parse_all=True)[0], expected
+                    )
+
+        def testDateTimeValidation(self):
         if sys.version_info[:2] < (3, 10):
             return
 
