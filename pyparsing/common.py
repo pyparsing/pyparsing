@@ -220,6 +220,16 @@ class pyparsing_common:
     )
     """expression that parses an integer with optional leading sign, converts to an int"""
 
+        @staticmethod
+        def _convert_fraction(s, l, t):
+            try:
+                return t[0] / t[-1]
+            except ZeroDivisionError:
+                # Report as a parse failure (as convert_to_date/as_datetime do
+                # for invalid values) instead of leaking ZeroDivisionError, so
+                # grammars can backtrack to another alternative.
+                raise ParseException(s, l, "fraction with zero denominator") from None
+    
     fraction = (
         signed_integer().set_parse_action(
             convert_to_float if PY_310_OR_LATER else token_map(float)
@@ -230,7 +240,7 @@ class pyparsing_common:
         )
     ).set_name("fraction")
     """fractional expression of an integer divided by an integer, converts to a float"""
-    fraction.add_parse_action(lambda tt: tt[0] / tt[-1])
+    fraction.add_parse_action(_convert_fraction)
 
     mixed_integer = (
         fraction | signed_integer + Opt(Opt("-").suppress() + fraction)
