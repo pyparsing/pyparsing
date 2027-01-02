@@ -1049,6 +1049,22 @@ class ParserElement(ABC):
         raise_fatal: bool = False,
         do_actions: bool = False,
     ) -> int:
+        """
+        Try to parse ``instring`` at ``loc``, returning the end location.
+
+        Unlike :meth:`parse_string`, this works at an explicit
+        location in the string and returns only the location just
+        past the matched text; the parse results themselves are
+        discarded, and the rest of the string need not be consumed.
+        Leading whitespace is skipped as usual for this element. If
+        the element does not match at ``loc``, ``ParseException`` is
+        raised.
+
+        Parse actions are not run unless ``do_actions`` is true. A
+        ``ParseFatalException`` raised while parsing is converted to
+        a ``ParseException`` unless ``raise_fatal`` is true, in
+        which case it propagates unchanged.
+        """
         try:
             return self._parse(instring, loc, do_actions=do_actions)[0]
         except ParseFatalException:
@@ -1057,6 +1073,17 @@ class ParserElement(ABC):
             raise ParseException(instring, loc, self.errmsg, self)
 
     def can_parse_next(self, instring: str, loc: int, do_actions: bool = False) -> bool:
+        """
+        Return whether this element matches ``instring`` at ``loc``.
+
+        This is the non-raising counterpart of :meth:`try_parse`: it
+        returns ``True`` if the element matches at ``loc`` and
+        ``False`` if it does not. A ``ParseFatalException`` raised
+        while parsing also results in ``False``, since
+        :meth:`try_parse` converts it to ``ParseException`` by
+        default. Parse actions are not run unless ``do_actions`` is
+        true.
+        """
         try:
             self.try_parse(instring, loc, do_actions=do_actions)
         except (ParseException, IndexError):
